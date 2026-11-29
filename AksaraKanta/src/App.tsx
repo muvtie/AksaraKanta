@@ -5,7 +5,6 @@ import type { ComparisonViewMode } from './components/AdaptiveTextCanvas';
 import { EthicalFooter } from './components/EthicalFooter';
 import { HandwritingScreener } from './components/HandwritingScreener';
 import { HomeView } from './components/HomeView';
-import { KantaGuide } from './components/KantaGuide';
 import { applyStoredTextScale } from './components/TextSizeControl';
 import type { JudgeDemoStep } from './components/JudgeDemoBar';
 import { Navbar } from './components/Navbar';
@@ -35,7 +34,6 @@ import { readLocalJson, writeLocalJson } from './utils/speak';
 
 const BUDI_STUDENT_ID = 'hn-2b-budi';
 const JOURNEY_KEY = 'aksarakanta_journey_v1';
-const SHOW_GUIDE_KEY = 'aksarakanta_show_guide_v1';
 
 type JourneyVisits = Record<string, AppView[]>;
 
@@ -51,8 +49,8 @@ export function App() {
   const [journeyVisits, setJourneyVisits] = useState<JourneyVisits>(() =>
     readLocalJson<JourneyVisits>(JOURNEY_KEY, {})
   );
-  const [showGuide, setShowGuide] = useState<boolean>(() =>
-    readLocalJson<boolean>(SHOW_GUIDE_KEY, true)
+  const [dashboardFocusNonce, setDashboardFocusNonce] = useState<number | undefined>(
+    undefined
   );
   const [celebration, setCelebration] = useState<CelebrationMessage | null>(null);
   const dismissCelebration = useCallback(() => setCelebration(null), []);
@@ -78,13 +76,6 @@ export function App() {
     applyStoredTextScale();
   }, []);
 
-  function toggleGuide() {
-    setShowGuide((prev) => {
-      writeLocalJson(SHOW_GUIDE_KEY, !prev);
-      return !prev;
-    });
-  }
-
   // Kembali ke atas halaman setiap pindah langkah
   useEffect(() => {
     try {
@@ -105,6 +96,11 @@ export function App() {
     }
     return done;
   }, [activeRecord.handwritingResult, activeRecord.readingResult, journeyVisits, activeStudent.id]);
+
+  function goTo(view: AppView) {
+    setDashboardFocusNonce(undefined);
+    setActiveView(view);
+  }
 
   function celebrate(title: string, body: string) {
     setCelebration({ title, body, nonce: Date.now() });
@@ -140,6 +136,7 @@ export function App() {
       'Keren! Langkah 2 selesai',
       `Bacaan ${activeStudent.name} tersimpan di laporan guru.`
     );
+    setDashboardFocusNonce(Date.now());
     setActiveView('dashboard');
   }
 
@@ -212,6 +209,7 @@ export function App() {
       setForcedComparisonMode({ mode: 'split', nonce: Date.now() });
       setActiveView('reader');
     } else {
+      setDashboardFocusNonce(Date.now());
       setActiveView('dashboard');
     }
   }
@@ -220,26 +218,20 @@ export function App() {
     <div className="flex min-h-screen flex-col bg-cream text-charcoal">
       <Navbar
         activeView={activeView}
-        onSelectView={setActiveView}
+        onSelectView={goTo}
         students={store.students.map((s) => s.profile)}
         selectedStudentId={activeStudent.id}
         onSelectStudent={handleSelectStudent}
         onSelectDemoStep={handleSelectDemoStep}
         onResetDemoData={handleResetDemoData}
         completedViews={completedViews}
-        showGuide={showGuide}
-        onToggleGuide={toggleGuide}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        {showGuide && (
-          <KantaGuide view={activeView} student={activeStudent} onHide={toggleGuide} />
-        )}
-
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
         {activeView === 'home' && (
           <HomeView
             activeStudent={activeStudent}
-            onNavigate={setActiveView}
+            onNavigate={goTo}
             completedViews={completedViews}
           />
         )}
@@ -265,7 +257,7 @@ export function App() {
             difficultWords={activeRecord.readingResult?.difficultWords}
             reversedPairs={activeRecord.handwritingResult?.reversedPairs}
             forcedComparisonMode={forcedComparisonMode}
-            onNavigate={setActiveView}
+            onNavigate={goTo}
           />
         )}
         {activeView === 'dashboard' && (
@@ -276,6 +268,7 @@ export function App() {
             onToggleAccommodation={handleToggleAccommodation}
             onResetDemoData={handleResetDemoData}
             onOpenAdaptiveReaderForStudent={handleOpenAdaptiveReaderForStudent}
+            focusProfileNonce={dashboardFocusNonce}
           />
         )}
       </main>
