@@ -356,6 +356,16 @@ export function ReadingScreener({
                 )}
               </button>
 
+              <button
+                type="button"
+                onClick={openChildMode}
+                disabled={isSimulating}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 border-sun bg-sun-soft px-4 py-2.5 text-sm font-bold text-charcoal hover:bg-sun disabled:opacity-60"
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                <span>Buka Mode Layar Anak</span>
+              </button>
+
               <div className="flex items-center gap-3 rounded-xl border border-cream-border bg-white px-3.5 py-2 text-xs">
                 <div>
                   <span className="text-charcoal-muted">Durasi: </span>
@@ -375,16 +385,6 @@ export function ReadingScreener({
                 </div>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={openChildMode}
-              disabled={isSimulating}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 self-start rounded-2xl border-2 border-sun bg-sun-soft px-4 py-2.5 text-sm font-bold text-charcoal hover:bg-sun disabled:opacity-60"
-            >
-              <Maximize2 className="h-4 w-4" aria-hidden="true" />
-              <span>Buka Mode Layar Anak (Layar Penuh)</span>
-            </button>
 
             {/* Live Waveform Bars */}
             <div

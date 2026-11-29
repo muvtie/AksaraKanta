@@ -88,7 +88,7 @@ export function JudgeDemoBar({
         }`}
       >
         <Presentation className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>Mode Demo Juri</span>
+        <span className="sr-only sm:not-sr-only">Mode Demo Juri</span>
       </button>
 
       {isOpen && (
