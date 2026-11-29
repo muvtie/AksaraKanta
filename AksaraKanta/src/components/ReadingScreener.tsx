@@ -1,6 +1,8 @@
 import {
   AlertCircle,
+  BarChart3,
   Cpu,
+  Grid3x3,
   Maximize2,
   Mic,
   Play,
@@ -25,7 +27,10 @@ import {
 } from '../services/speechService';
 import type { GradeLevel, ReadingAnalysisResult, StudentProfile } from '../types';
 import { KantaMascot } from './KantaMascot';
-import { ReadingResultPanel } from './ReadingResultPanel';
+import { ReadingResultPanel, type ResultSection } from './ReadingResultPanel';
+import { InfoBlock, PageShell, StepNav, StepPanel, type StepTab } from './ui/PageShell';
+
+type ReadTab = 'baca' | 'ringkas' | 'kata' | 'jeda';
 
 interface ReadingScreenerProps {
   activeStudent: StudentProfile;
@@ -89,6 +94,7 @@ export function ReadingScreener({
   const [interimTranscript, setInterimTranscript] = useState('');
   const [micError, setMicError] = useState<string | null>(null);
 
+  const [tab, setTab] = useState<ReadTab>('baca');
   const [isChildMode, setIsChildMode] = useState(false);
   const [childFinished, setChildFinished] = useState(false);
   const [childFontPx, setChildFontPx] = useState(() =>
@@ -96,6 +102,8 @@ export function ReadingScreener({
   );
 
   const controllerRef = useRef<ActiveRecordingController | null>(null);
+  const isChildModeRef = useRef(false);
+  isChildModeRef.current = isChildMode;
 
   const activePassage: PhonologicalPassage =
     READING_PASSAGES.find((p) => p.id === selectedPassageId) ?? initialPassage;
@@ -146,6 +154,7 @@ export function ReadingScreener({
         });
         setAnalysisResult(output.result);
         setSourceBadge(output.sourceBadge);
+        if (!isChildModeRef.current) setTab('ringkas');
       } catch (err) {
         setMicError(
           err instanceof Error
@@ -195,6 +204,7 @@ export function ReadingScreener({
       });
       setAnalysisResult(output.result);
       setSourceBadge(output.sourceBadge);
+      setTab('ringkas');
     } finally {
       setIsSimulating(false);
     }
@@ -209,6 +219,7 @@ export function ReadingScreener({
 
   function closeChildMode() {
     if (isRecording) return;
+    if (childFinished) setTab('ringkas');
     setIsChildMode(false);
     setChildFinished(false);
   }
@@ -231,53 +242,73 @@ export function ReadingScreener({
     return () => window.removeEventListener('keydown', onKey);
   }, [isChildMode]);
 
+  const tabs: StepTab[] = [
+    { id: 'baca', label: 'Baca Nyaring', icon: Mic },
+    { id: 'ringkas', label: 'Hasil', icon: Star },
+    { id: 'kata', label: 'Peta Kata', icon: Grid3x3 },
+    { id: 'jeda', label: 'Grafik Jeda', icon: BarChart3 },
+  ];
+  const resultSection: ResultSection =
+    tab === 'kata' ? 'words' : tab === 'jeda' ? 'chart' : 'summary';
+
   return (
-    <div className="space-y-6">
-      {/* Header & Pemilih Level Teks Kurikulum Merdeka */}
-      <section className="rounded-2xl border border-cream-border bg-white p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-4 border-white shadow-chunky-sm bg-berry-deep text-white"
-              aria-hidden="true"
-            >
-              <Mic className="h-6 w-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-brand">
-                Tahap 2 dari 4 &bull; Skrining Disleksia Fonologis Berbasis Suara
-              </span>
-              <h1 className="mt-1 font-lexend text-2xl font-bold text-charcoal">
-                2. Skrining Suara &amp; Kefasihan Baca
-              </h1>
-              <p className="mt-1 max-w-2xl text-sm text-charcoal-muted">
-                Evaluasi kelancaran membaca nyaring <strong>{activeStudent.name}</strong>{' '}
-                untuk mengukur jeda keraguan &gt;{HESITATION_THRESHOLD_MS}ms, pengulangan
-                suku kata, dan transposisi fonem secara verbatim.
-              </p>
-            </div>
-          </div>
-
-          <span
-            data-testid="speech-mode-badge"
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
-              isLiveAi
-                ? 'border-teal-brand/35 bg-teal-surface text-teal-brand'
-                : 'border-terracotta-brand/30 bg-terracotta-surface text-terracotta-brand'
-            }`}
-          >
-            {isLiveAi ? (
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>{sourceBadge}</span>
-          </span>
-        </div>
-
+    <PageShell
+      tone="berry"
+      icon={Mic}
+      mood="read"
+      eyebrow="Langkah 2 dari 4"
+      title="2. Skrining Suara & Kefasihan Baca"
+      kidLine="Baca teksnya dengan suara nyaring. Pelan-pelan saja!"
+      badge={
+        <span
+          data-testid="speech-mode-badge"
+          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-2 px-3.5 text-xs font-semibold ${
+            isLiveAi
+              ? 'border-teal-brand/35 bg-teal-surface text-teal-brand'
+              : 'border-white bg-white/80 text-terracotta-brand'
+          }`}
+        >
+          {isLiveAi ? (
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          <span>{sourceBadge}</span>
+        </span>
+      }
+      infoTitle="Tentang Skrining Suara"
+      speakText="Langkah dua. Pilih level bacaan, lalu tekan tombol rekam dan baca teks dengan suara nyaring. Tekan lagi untuk berhenti. Kata berwarna merah adalah kata yang perlu dilatih."
+      info={
+        <>
+          <InfoBlock heading="Tahap 2 dari 4 • Skrining Disleksia Fonologis Berbasis Suara">
+            <p>
+              Evaluasi kelancaran membaca nyaring <strong>{activeStudent.name}</strong> untuk
+              mengukur jeda keraguan &gt;{HESITATION_THRESHOLD_MS}ms, pengulangan suku kata, dan
+              transposisi fonem secara verbatim.
+            </p>
+          </InfoBlock>
+          <InfoBlock heading="Simulasi Bacaan Anak (Demo Cepat Ruangan Berisik)">
+            <p>
+              Putar gelombang suara &amp; jalankan mesin penyelarasan kata deterministik tanpa
+              mikrofon. Cocok untuk presentasi di ruangan berisik.
+            </p>
+          </InfoBlock>
+          <InfoBlock heading="Membaca hasil">
+            <p>Hasil: kecepatan baca, akurasi, jumlah jeda, dan daftar kata sulit.</p>
+            <p>Peta Kata: hijau berarti tepat, kuning berarti jeda/ulang, merah berarti salah, transposisi, atau terlewat. Klik kata untuk melihat perbandingan target dan yang terucap.</p>
+            <p>Grafik Jeda: batang oranye terakota menandakan jeda dekode fonologis di atas ambang {HESITATION_THRESHOLD_MS} ms.</p>
+          </InfoBlock>
+        </>
+      }
+      tabs={tabs}
+      activeTab={tab}
+      onTabChange={(id) => setTab(id as ReadTab)}
+    >
+      <StepPanel active={tab === 'baca'} className="space-y-5">
+      <section className="rounded-2xl border border-cream-border bg-white p-5 sm:p-6">
         {/* Pilih Level Kelas SD */}
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold uppercase tracking-wide text-charcoal-muted">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold text-charcoal">
             Pilih Level Bacaan:
           </span>
           {([1, 2, 3] as GradeLevel[]).map((grade) => {
@@ -288,7 +319,7 @@ export function ReadingScreener({
                 type="button"
                 onClick={() => handleSelectGrade(grade)}
                 aria-pressed={isSelected}
-                className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                className={`min-h-[48px] rounded-2xl px-4 py-2 text-sm font-bold transition-colors ${
                   isSelected
                     ? 'bg-teal-brand text-white'
                     : 'border border-cream-border bg-cream text-charcoal hover:bg-cream-soft'
@@ -323,7 +354,7 @@ export function ReadingScreener({
 
           <p
             data-testid="target-reading-passage"
-            className="mt-4 font-lexend text-xl leading-loose tracking-wide text-charcoal sm:text-2xl"
+            className="mt-4 font-lexend text-2xl leading-loose tracking-wide text-charcoal sm:text-3xl"
           >
             {activePassage.text}
           </p>
@@ -337,7 +368,7 @@ export function ReadingScreener({
                 type="button"
                 disabled={isSimulating}
                 onClick={handleToggleRecording}
-                className={`inline-flex min-h-[48px] items-center gap-2.5 rounded-xl px-5 py-3 text-sm font-bold text-white transition-colors disabled:opacity-60 ${
+                className={`inline-flex min-h-[60px] items-center gap-2.5 rounded-2xl px-6 py-3 text-base font-bold text-white transition-colors disabled:opacity-60 ${
                   isRecording
                     ? 'bg-terracotta-brand hover:bg-terracotta-hover'
                     : 'bg-teal-brand hover:bg-teal-hover'
@@ -428,14 +459,9 @@ export function ReadingScreener({
 
           {/* Skenario Simulasi Demo Cepat (Aman untuk Ruangan Berisik) */}
           <div className="flex flex-col justify-between rounded-xl border border-cream-border bg-white p-4 lg:col-span-5">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-charcoal">
-                Simulasi Bacaan Anak (Demo Cepat Ruangan Berisik)
-              </p>
-              <p className="mt-0.5 text-xs text-charcoal-muted">
-                Putar gelombang suara &amp; jalankan mesin penyelarasan kata deterministik:
-              </p>
-            </div>
+            <p className="text-sm font-bold text-charcoal">
+              Simulasi Bacaan Anak (Demo Cepat)
+            </p>
 
             <div className="mt-3 flex flex-col gap-2">
               <button
@@ -461,6 +487,9 @@ export function ReadingScreener({
           </div>
         </div>
       </section>
+
+      <StepNav nextLabel="Lihat Hasil" onNext={() => setTab('ringkas')} />
+      </StepPanel>
 
       {/* Mode Layar Anak: tampilan layar penuh yang tenang, huruf besar, tanpa angka skor */}
       {isChildMode && (
@@ -623,8 +652,10 @@ export function ReadingScreener({
         </div>
       )}
 
-      {/* Panel Hasil Analisis Fonologis */}
+      {/* Panel Hasil Analisis Fonologis (dipecah menjadi Hasil, Peta Kata, Grafik Jeda) */}
+      <StepPanel active={tab !== 'baca'}>
       <ReadingResultPanel
+        section={resultSection}
         result={analysisResult}
         grade={activePassage.grade}
         targetWpmRange={activePassage.targetWpmRange}
@@ -635,6 +666,7 @@ export function ReadingScreener({
           onOpenTeacherDashboard({ ...res, studentId: activeStudent.id })
         }
       />
-    </div>
+      </StepPanel>
+    </PageShell>
   );
 }

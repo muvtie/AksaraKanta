@@ -5,6 +5,7 @@ import {
   Printer,
   ShieldAlert,
 } from 'lucide-react';
+import { useState } from 'react';
 import { syllabifyWord } from '../engine/syllabifier';
 import type { StudentRecord } from '../storage/studentStore';
 import type { AccommodationCategory, AccommodationItem, RiskLevel } from '../types';
@@ -37,6 +38,15 @@ const RISK_META: Record<
   },
 };
 
+type ReportTab = 'risiko' | 'latihan' | 'akomodasi' | 'etis';
+
+const REPORT_TABS: { id: ReportTab; label: string }[] = [
+  { id: 'risiko', label: 'Peta Risiko' },
+  { id: 'latihan', label: 'Latihan' },
+  { id: 'akomodasi', label: 'Akomodasi' },
+  { id: 'etis', label: 'Batas Etis' },
+];
+
 const CATEGORY_ORDER: AccommodationCategory[] = [
   'Penyajian Materi',
   'Evaluasi/Ujian',
@@ -50,6 +60,7 @@ export function StudentReportDetail({
   onToggleAccommodation,
   onOpenAdaptivePractice,
 }: StudentReportDetailProps) {
+  const [reportTab, setReportTab] = useState<ReportTab>('risiko');
   const { profile, handwritingResult, readingResult, assessment } = record;
   const reversedPairs = handwritingResult?.reversedPairs ?? [];
   const difficultWords = readingResult?.difficultWords ?? [];
@@ -118,6 +129,30 @@ export function StudentReportDetail({
         </button>
       </div>
 
+      {/* Pilihan bagian laporan (semua bagian tetap ikut tercetak) */}
+      <div role="tablist" aria-label="Bagian laporan" className="no-print flex flex-wrap gap-2">
+        {REPORT_TABS.map((t) => {
+          const isActive = reportTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setReportTab(t.id)}
+              className={`min-h-[48px] rounded-2xl border-2 px-4 text-sm font-bold transition-colors ${
+                isActive
+                  ? 'border-grape-deep bg-grape-deep text-white'
+                  : 'border-cream-border bg-white text-charcoal hover:bg-cream-soft'
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={reportTab === 'risiko' ? '' : 'hidden print:block'}>
       {/* 1. Peta Risiko Multimodal + Penjelasan Aturan Transparan */}
       <div className="print-break-avoid grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="space-y-4 rounded-xl border border-cream-border bg-cream p-5 lg:col-span-6">
@@ -219,7 +254,9 @@ export function StudentReportDetail({
           </div>
         </div>
       </div>
+      </div>
 
+      <div className={reportTab === 'latihan' ? '' : 'hidden print:block'}>
       {/* 2. Daftar Kata & Huruf Prioritas + Pintasan Pembaca Adaptif */}
       <div className="print-break-avoid flex flex-col justify-between gap-4 rounded-xl border border-cream-border bg-cream p-5 lg:flex-row lg:items-center">
         <div className="space-y-2">
@@ -277,7 +314,9 @@ export function StudentReportDetail({
           <span>Buka Latihan Khusus Siswa Ini di Pembaca Adaptif</span>
         </button>
       </div>
+      </div>
 
+      <div className={reportTab === 'akomodasi' ? '' : 'hidden print:block'}>
       {/* 3. Matriks Akomodasi Mengajar (Permendikbudristek No. 48/2023) */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -350,7 +389,9 @@ export function StudentReportDetail({
           ))}
         </div>
       </div>
+      </div>
 
+      <div className={reportTab === 'etis' ? '' : 'hidden print:block'}>
       {/* 4. Kotak Disclaimer Etis Tegas untuk Guru, Orang Tua, & Psikolog */}
       <div
         role="note"
@@ -377,6 +418,7 @@ export function StudentReportDetail({
             </p>
           </div>
         </div>
+      </div>
       </div>
     </section>
   );

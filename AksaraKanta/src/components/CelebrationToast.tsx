@@ -58,7 +58,7 @@ export function CelebrationToast({ message, onDismiss }: CelebrationToastProps) 
 
       <div
         role="status"
-        className="pointer-events-auto absolute bottom-5 left-1/2 flex w-[min(94vw,460px)] -translate-x-1/2 animate-pop-in items-center gap-3 rounded-3xl border-2 border-sun bg-white p-3 pr-4 shadow-pop"
+        className="pointer-events-auto absolute top-4 left-1/2 flex w-[min(94vw,460px)] -translate-x-1/2 animate-pop-in items-center gap-3 rounded-3xl border-2 border-sun bg-white p-3 pr-4 shadow-pop"
       >
         <KantaMascot size={64} mood="cheer" />
         <div className="min-w-0 flex-1">

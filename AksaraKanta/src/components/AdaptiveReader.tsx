@@ -26,6 +26,9 @@ import {
 } from './AdaptiveTextCanvas';
 import { PhoneticWordDrawer } from './PhoneticWordDrawer';
 import { readLocalJson, writeLocalJson } from '../utils/speak';
+import { InfoBlock, PageShell, StepNav, StepPanel, type StepTab } from './ui/PageShell';
+
+type ReaderTab = 'baca' | 'atur' | 'bahan';
 
 interface AdaptiveReaderProps {
   activeStudent: StudentProfile;
@@ -62,6 +65,7 @@ export function AdaptiveReader({
   );
   const [lessonText, setLessonText] = useState<string>(defaultPreset.text);
   const [showCustomEditor, setShowCustomEditor] = useState(false);
+  const [tab, setTab] = useState<ReaderTab>('baca');
   const [comparisonMode, setComparisonMode] =
     useState<ComparisonViewMode>('after');
   const [settings, setSettings] = useState<ReaderSettings>(
@@ -151,33 +155,48 @@ export function AdaptiveReader({
     setSettings((prev) => ({ ...prev, [key]: value }));
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Header & Sakelar Perbandingan Before vs After */}
-      <section className="rounded-2xl border border-cream-border bg-white p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-4 border-white shadow-chunky-sm bg-mint-deep text-white"
-              aria-hidden="true"
-            >
-              <BookOpen className="h-6 w-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-brand">
-                Tahap 3 dari 4 &bull; Ruang Baca Multisensori Ramah Disleksia
-              </span>
-              <h1 className="mt-1 font-lexend text-2xl font-bold text-charcoal">
-                3. Pembaca Adaptif Ramah Disleksia
-              </h1>
-              <p className="mt-1 max-w-2xl text-sm text-charcoal-muted">
-                Mengubah teks buku pelajaran biasa menjadi suku kata berwarna berpola
-                KBBI, lengkap dengan penanda huruf cermin, bilah fokus baris, dan suara
-                ejaan untuk <strong>{activeStudent.name}</strong>.
-              </p>
-            </div>
-          </div>
+  const tabs: StepTab[] = [
+    { id: 'baca', label: 'Baca', icon: BookOpen },
+    { id: 'atur', label: 'Atur Tampilan', icon: SlidersHorizontal },
+    { id: 'bahan', label: 'Ganti Bacaan', icon: FileText },
+  ];
 
+  return (
+    <PageShell
+      tone="mint"
+      icon={BookOpen}
+      mood="read"
+      eyebrow="Langkah 3 dari 4"
+      title="3. Pembaca Adaptif Ramah Disleksia"
+      kidLine="Ketuk kata untuk mendengar cara membacanya."
+      infoTitle="Tentang Pembaca Adaptif"
+      speakText="Langkah tiga. Suku kata diberi warna berbeda supaya mudah dieja. Ketuk kata mana saja untuk mendengar cara membacanya pelan-pelan. Atur huruf, jarak, dan warna kertas sampai paling enak dibaca."
+      info={
+        <>
+          <InfoBlock heading="Tahap 3 dari 4 • Ruang Baca Multisensori Ramah Disleksia">
+            <p>
+              Mengubah teks buku pelajaran biasa menjadi suku kata berwarna berpola KBBI, lengkap
+              dengan penanda huruf cermin, bilah fokus baris, dan suara ejaan untuk{' '}
+              <strong>{activeStudent.name}</strong>.
+            </p>
+          </InfoBlock>
+          <InfoBlock heading="Mode Buku Biasa, Adaptif, dan Berdampingan">
+            <p>Mode Buku Biasa (Before) menampilkan teks seperti di buku. Mode AksaraKanta Adaptif (After) memberi warna suku kata, penanda huruf b/d/p/q, dan bilah pemandu baris. Berdampingan (Before vs After) menampilkan keduanya untuk dibandingkan.</p>
+          </InfoBlock>
+          <InfoBlock heading="Tips Kanta">
+            <p>Ketuk kata mana saja untuk mendengar cara membacanya pelan-pelan per suku kata (0.7x).</p>
+            <p>Atur huruf, jarak, dan warna kertas di menu Atur Tampilan sampai paling enak dibaca.</p>
+            <p>Ganti Bacaan untuk memilih materi pelajaran atau menempel teks pelajaran sendiri.</p>
+          </InfoBlock>
+        </>
+      }
+      tabs={tabs}
+      activeTab={tab}
+      onTabChange={(id) => setTab(id as ReaderTab)}
+    >
+      {/* ===== Baca ===== */}
+      <StepPanel active={tab === 'baca'} className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Sakelar Mode Buku Biasa (Before) vs Mode AksaraKanta Adaptif (After) */}
           <div
             role="group"
@@ -225,73 +244,31 @@ export function AdaptiveReader({
           </div>
         </div>
 
-        {/* Pilih Materi Pelajaran IPA / Bahasa Indonesia atau Tempel Teks Bebas */}
-        <div className="mt-5 rounded-xl border border-cream-border bg-cream p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-charcoal-muted">
-                Materi Pelajaran:
-              </span>
-              {READER_LESSON_PRESETS.map((preset) => {
-                const isSelected =
-                  !showCustomEditor && selectedPresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      setShowCustomEditor(false);
-                      handleSelectPreset(preset.id);
-                    }}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      isSelected
-                        ? 'border-teal-brand bg-teal-surface text-teal-brand'
-                        : 'border-cream-border bg-white text-charcoal hover:bg-cream-soft'
-                    }`}
-                  >
-                    {preset.subject} &bull; {preset.gradeLabel}
-                  </button>
-                );
-              })}
-            </div>
+      {/* Area Baca Utama (Before / After / Berdampingan) */}
+      <AdaptiveTextCanvas
+        text={lessonText}
+        settings={settings}
+        comparisonMode={comparisonMode}
+        difficultWordsSet={difficultWordsSet}
+        activeWord={selectedWord}
+        mirrorTargetChars={mirrorTargetChars}
+        onSelectWord={setSelectedWord}
+      />
 
-            <button
-              type="button"
-              onClick={() => setShowCustomEditor((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cream-border bg-white px-3 py-1.5 text-xs font-semibold text-charcoal hover:bg-cream-soft"
-            >
-              <FileText className="h-3.5 w-3.5 text-terracotta-brand" aria-hidden="true" />
-              <span>
-                {showCustomEditor ? 'Tutup Kolom Teks Bebas' : 'Tempel Teks Pelajaran Bebas'}
-              </span>
-            </button>
-          </div>
-
-          {showCustomEditor && (
-            <div className="mt-3">
-              <label
-                htmlFor="custom-lesson-textarea"
-                className="block text-xs font-semibold text-charcoal"
-              >
-                Tempel atau ketik materi buku pelajaran SD di bawah ini:
-              </label>
-              <textarea
-                id="custom-lesson-textarea"
-                rows={3}
-                value={lessonText}
-                onChange={(e) => setLessonText(e.target.value)}
-                placeholder="Tempel paragraf bacaan IPA atau Bahasa Indonesia di sini..."
-                className="mt-1.5 w-full rounded-xl border border-cream-border bg-white p-3 font-lexend text-sm text-charcoal focus:border-teal-brand focus:outline-none"
-              />
-            </div>
-          )}
-        </div>
+      {/* Drawer Eja & Suara Multisensori Saat Kata Diklik */}
+      <PhoneticWordDrawer
+        word={selectedWord}
+        isDifficultWord={
+          selectedWord ? difficultWordsSet.has(selectedWord.toLowerCase()) : false
+        }
+        onClose={() => setSelectedWord(null)}
+      />
 
         {/* Pita Kata Sulit Prioritas dari Skrining Suara (Bila Ada) */}
         {difficultWords.length > 0 && (
           <div
             data-testid="difficult-words-banner"
-            className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-terracotta-brand/30 bg-terracotta-surface px-4 py-3"
+            className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-terracotta-brand/30 bg-terracotta-surface px-4 py-3"
           >
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-terracotta-brand">
@@ -340,8 +317,22 @@ export function AdaptiveReader({
             })}
           </div>
         )}
-      </section>
 
+      {/* Navigasi Lanjut ke Dasbor Guru */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => onNavigate('dashboard')}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-hover"
+        >
+          <span>Lanjut ke 4. Dasbor Guru &amp; Orang Tua</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      </StepPanel>
+
+      {/* ===== Atur Tampilan ===== */}
+      <StepPanel active={tab === 'atur'} className="space-y-5">
       {/* Panel Kontrol Akomodasi Visual Real-Time */}
       <section
         aria-label="Kontrol akomodasi visual pembaca adaptif"
@@ -535,38 +526,77 @@ export function AdaptiveReader({
           </div>
         </div>
       </section>
+        <StepNav nextLabel="Kembali Membaca" onNext={() => setTab('baca')} />
+      </StepPanel>
 
-      {/* Drawer Eja & Suara Multisensori Saat Kata Diklik */}
-      <PhoneticWordDrawer
-        word={selectedWord}
-        isDifficultWord={
-          selectedWord ? difficultWordsSet.has(selectedWord.toLowerCase()) : false
-        }
-        onClose={() => setSelectedWord(null)}
-      />
+      {/* ===== Ganti Bacaan ===== */}
+      <StepPanel active={tab === 'bahan'} className="space-y-5">
+        <section className="rounded-2xl border border-cream-border bg-white p-5 sm:p-6">
+        {/* Pilih Materi Pelajaran IPA / Bahasa Indonesia atau Tempel Teks Bebas */}
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-charcoal-muted">
+                Materi Pelajaran:
+              </span>
+              {READER_LESSON_PRESETS.map((preset) => {
+                const isSelected =
+                  !showCustomEditor && selectedPresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setShowCustomEditor(false);
+                      handleSelectPreset(preset.id);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'border-teal-brand bg-teal-surface text-teal-brand'
+                        : 'border-cream-border bg-white text-charcoal hover:bg-cream-soft'
+                    }`}
+                  >
+                    {preset.subject} &bull; {preset.gradeLabel}
+                  </button>
+                );
+              })}
+            </div>
 
-      {/* Area Baca Utama (Before / After / Berdampingan) */}
-      <AdaptiveTextCanvas
-        text={lessonText}
-        settings={settings}
-        comparisonMode={comparisonMode}
-        difficultWordsSet={difficultWordsSet}
-        activeWord={selectedWord}
-        mirrorTargetChars={mirrorTargetChars}
-        onSelectWord={setSelectedWord}
-      />
+            <button
+              type="button"
+              onClick={() => setShowCustomEditor((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cream-border bg-white px-3 py-1.5 text-xs font-semibold text-charcoal hover:bg-cream-soft"
+            >
+              <FileText className="h-3.5 w-3.5 text-terracotta-brand" aria-hidden="true" />
+              <span>
+                {showCustomEditor ? 'Tutup Kolom Teks Bebas' : 'Tempel Teks Pelajaran Bebas'}
+              </span>
+            </button>
+          </div>
 
-      {/* Navigasi Lanjut ke Dasbor Guru */}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => onNavigate('dashboard')}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-hover"
-        >
-          <span>Lanjut ke 4. Dasbor Guru &amp; Orang Tua</span>
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+          {showCustomEditor && (
+            <div className="mt-3">
+              <label
+                htmlFor="custom-lesson-textarea"
+                className="block text-xs font-semibold text-charcoal"
+              >
+                Tempel atau ketik materi buku pelajaran SD di bawah ini:
+              </label>
+              <textarea
+                id="custom-lesson-textarea"
+                rows={3}
+                value={lessonText}
+                onChange={(e) => setLessonText(e.target.value)}
+                placeholder="Tempel paragraf bacaan IPA atau Bahasa Indonesia di sini..."
+                className="mt-1.5 w-full rounded-xl border border-cream-border bg-white p-3 font-lexend text-sm text-charcoal focus:border-teal-brand focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+
+        </section>
+        <StepNav nextLabel="Baca Sekarang" onNext={() => setTab('baca')} />
+      </StepPanel>
+    </PageShell>
   );
 }

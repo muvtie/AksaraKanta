@@ -2,13 +2,8 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { TextSizeControl } from './TextSizeControl';
 
-interface DisplaySettingsMenuProps {
-  showGuide: boolean;
-  onToggleGuide: () => void;
-}
-
-/** Satu tombol "Tampilan" yang mengelompokkan pengaturan ukuran teks & pemandu Kanta. */
-export function DisplaySettingsMenu({ showGuide, onToggleGuide }: DisplaySettingsMenuProps) {
+/** Satu tombol "Tampilan" yang mengelompokkan pengaturan tampilan aplikasi. */
+export function DisplaySettingsMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -49,35 +44,13 @@ export function DisplaySettingsMenu({ showGuide, onToggleGuide }: DisplaySetting
         <div
           role="dialog"
           aria-label="Pengaturan tampilan"
-          className="absolute right-0 top-full z-50 mt-2 w-64 animate-pop-in space-y-4 rounded-3xl border-2 border-cream-border bg-white p-4 shadow-pop"
+          className="absolute right-0 top-full z-50 mt-2 w-64 animate-pop-in rounded-3xl border-2 border-cream-border bg-white p-4 shadow-pop"
         >
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-semibold text-charcoal">Ukuran teks</span>
             <TextSizeControl />
           </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <span id="guide-switch-label" className="text-sm font-semibold text-charcoal">
-              Pemandu Kanta
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showGuide}
-              aria-labelledby="guide-switch-label"
-              onClick={onToggleGuide}
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                showGuide ? 'bg-teal-hover' : 'bg-cream-border'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                  showGuide ? 'left-6' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
         </div>
       )}
     </div>

@@ -8,7 +8,11 @@ import type {
   ReadingWordStatus,
 } from '../types';
 
+export type ResultSection = 'all' | 'summary' | 'words' | 'chart';
+
 interface ReadingResultPanelProps {
+  /** Bagian yang ditampilkan (bagian lain hanya disembunyikan). */
+  section?: ResultSection;
   result: ReadingAnalysisResult;
   grade: GradeLevel;
   targetWpmRange: [number, number];
@@ -52,7 +56,10 @@ export function ReadingResultPanel({
   targetWpmRange,
   onPracticeDifficultWords,
   onOpenTeacherDashboard,
+  section = 'all',
 }: ReadingResultPanelProps) {
+  const show = (part: ResultSection) => section === 'all' || section === part;
+  const span = section === 'all';
   const firstProblemIndex = result.wordDiagnoses.findIndex(
     (d) => d.status !== 'correct' || d.isHesitant
   );
@@ -81,12 +88,14 @@ export function ReadingResultPanel({
   return (
     <div className="space-y-6">
       {/* 4 Kartu Metrik Utama */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-cream-border bg-white p-4">
+      <section
+        className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 ${show('summary') ? '' : 'hidden'}`}
+      >
+        <div className="rounded-2xl border-2 border-cream-border bg-white p-5">
           <span className="text-xs font-semibold text-charcoal-muted">
             Kecepatan Baca (WPM)
           </span>
-          <p className="mt-1 font-lexend text-2xl font-bold text-charcoal">
+          <p className="mt-1 font-lexend text-4xl font-bold text-charcoal">
             {result.wpm}{' '}
             <span className="text-sm font-medium text-charcoal-muted">KPM</span>
           </p>
@@ -95,11 +104,11 @@ export function ReadingResultPanel({
           </p>
         </div>
 
-        <div className="rounded-xl border border-cream-border bg-white p-4">
+        <div className="rounded-2xl border-2 border-cream-border bg-white p-5">
           <span className="text-xs font-semibold text-charcoal-muted">
             Akurasi Fonologis
           </span>
-          <p className="mt-1 font-lexend text-2xl font-bold text-charcoal">
+          <p className="mt-1 font-lexend text-4xl font-bold text-charcoal">
             {result.accuracyPercent}%
           </p>
           <p className="mt-1 text-xs text-charcoal-muted">
@@ -107,11 +116,11 @@ export function ReadingResultPanel({
           </p>
         </div>
 
-        <div className="rounded-xl border border-cream-border bg-white p-4">
+        <div className="rounded-2xl border-2 border-cream-border bg-white p-5">
           <span className="text-xs font-semibold text-charcoal-muted">
             Jumlah Jeda &gt;{HESITATION_THRESHOLD_MS}ms
           </span>
-          <p className="mt-1 font-lexend text-2xl font-bold text-charcoal">
+          <p className="mt-1 font-lexend text-4xl font-bold text-charcoal">
             {result.hesitationCount}{' '}
             <span className="text-sm font-medium text-charcoal-muted">jeda</span>
           </p>
@@ -120,7 +129,7 @@ export function ReadingResultPanel({
           </p>
         </div>
 
-        <div className="rounded-xl border border-cream-border bg-white p-4">
+        <div className="rounded-2xl border-2 border-cream-border bg-white p-5">
           <span className="text-xs font-semibold text-charcoal-muted">
             Daftar Kata Sulit ({result.difficultWords.length})
           </span>
@@ -149,8 +158,12 @@ export function ReadingResultPanel({
       </section>
 
       {/* Heatmap Teks Per Kata + Inspektor Target vs Terucap */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-cream-border bg-white p-5 lg:col-span-7">
+      <section
+        className={`grid grid-cols-1 gap-6 lg:grid-cols-12 ${show('words') || show('chart') ? '' : 'hidden'}`}
+      >
+        <div
+          className={`rounded-2xl border border-cream-border bg-white p-5 ${span ? 'lg:col-span-7' : 'lg:col-span-12'} ${show('words') ? '' : 'hidden'}`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-lexend text-base font-bold text-charcoal">
               Heatmap Teks Per Kata (Klik Kata untuk Detail)
@@ -184,7 +197,7 @@ export function ReadingResultPanel({
                   data-testid={`heatmap-word-${diag.wordIndex}`}
                   data-band={band}
                   onClick={() => setSelectedWordIndex(diag.wordIndex)}
-                  className={`rounded-lg border px-3 py-1.5 font-lexend text-base font-semibold transition-all ${
+                  className={`rounded-xl border-2 px-4 py-2 font-lexend text-lg font-semibold transition-all ${
                     BAND_STYLES[band]
                   } ${isSelected ? 'ring-2 ring-charcoal ring-offset-1' : ''}`}
                 >
@@ -257,7 +270,9 @@ export function ReadingResultPanel({
         </div>
 
         {/* Grafik Batang Jeda Keraguan (ms) dengan Garis Acuan 600 ms */}
-        <div className="flex flex-col justify-between rounded-2xl border border-cream-border bg-white p-5 lg:col-span-5">
+        <div
+          className={`flex-col justify-between rounded-2xl border border-cream-border bg-white p-5 ${span ? 'lg:col-span-5' : 'lg:col-span-12'} ${show('chart') ? 'flex' : 'hidden'}`}
+        >
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-lexend text-base font-bold text-charcoal">
@@ -274,7 +289,7 @@ export function ReadingResultPanel({
 
             <div
               data-testid="hesitation-bar-chart"
-              className="relative mt-5 h-52 rounded-xl border border-cream-border bg-cream px-3 pb-6 pt-6"
+              className="relative mt-5 h-72 rounded-xl border border-cream-border bg-cream px-3 pb-6 pt-6"
             >
               {/* Garis Batas Acuan 600 ms */}
               <div

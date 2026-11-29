@@ -2,15 +2,19 @@ import {
   ClipboardList,
   RotateCcw,
   UserPlus,
+  UserRound,
   Users,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type {
   ClassroomStoreState,
   CreateStudentInput,
 } from '../storage/studentStore';
 import type { GradeLevel, RiskLevel } from '../types';
 import { StudentReportDetail } from './StudentReportDetail';
+import { InfoBlock, PageShell, StepPanel, type StepTab } from './ui/PageShell';
+
+type DashTab = 'kelas' | 'profil';
 
 interface TeacherDashboardProps {
   store: ClassroomStoreState;
@@ -19,6 +23,8 @@ interface TeacherDashboardProps {
   onToggleAccommodation: (studentId: string, accommodationId: string) => void;
   onResetDemoData: () => void;
   onOpenAdaptiveReaderForStudent: (studentId: string) => void;
+  /** Ubah nilainya untuk langsung membuka tab Profil Siswa (mis. dari Mode Demo Juri). */
+  focusProfileNonce?: number;
 }
 
 type RiskFilter = 'all' | RiskLevel;
@@ -45,8 +51,14 @@ export function TeacherDashboard({
   onToggleAccommodation,
   onResetDemoData,
   onOpenAdaptiveReaderForStudent,
+  focusProfileNonce,
 }: TeacherDashboardProps) {
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all');
+  const [tab, setTab] = useState<DashTab>(focusProfileNonce ? 'profil' : 'kelas');
+
+  useEffect(() => {
+    if (focusProfileNonce) setTab('profil');
+  }, [focusProfileNonce]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
   const [newAge, setNewAge] = useState(8);
@@ -91,37 +103,28 @@ export function TeacherDashboard({
     setShowAddForm(false);
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Header Dasbor & Ringkasan Kelas (Disembunyikan saat mode cetak PDF individual) */}
-      <section className="no-print rounded-2xl border border-cream-border bg-white p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-4 border-white shadow-chunky-sm bg-grape-deep text-white"
-              aria-hidden="true"
-            >
-              <ClipboardList className="h-6 w-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-brand">
-                Tahap 4 dari 4 &bull; {store.classroomName}
-              </span>
-              <h1 className="mt-1 font-lexend text-2xl font-bold text-charcoal">
-                4. Dasbor Guru &amp; Orang Tua
-              </h1>
-              <p className="mt-1 max-w-2xl text-sm text-charcoal-muted">
-                Pemetaan profil risiko belajar kelas secara non-klinis serta pemantauan
-                akomodasi mengajar berdasarkan Permendikbudristek No. 48 Tahun 2023.
-              </p>
-            </div>
-          </div>
+  const tabs: StepTab[] = [
+    { id: 'kelas', label: 'Daftar Kelas', icon: Users },
+    { id: 'profil', label: 'Profil Siswa', icon: UserRound },
+  ];
 
+  return (
+    <PageShell
+      tone="grape"
+      icon={ClipboardList}
+      mood="cheer"
+      eyebrow={`Langkah 4 dari 4 • ${store.classroomName}`}
+      title="4. Dasbor Guru & Orang Tua"
+      kidLine="Lihat hasil semua siswa dan cara membantunya."
+      actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowAddForm((prev) => !prev)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-hover"
+              onClick={() => {
+                setShowAddForm((prev) => !prev);
+                setTab('kelas');
+              }}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-teal-brand px-4 text-sm font-bold text-white hover:bg-teal-hover"
             >
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               <span>+ Tambah Siswa</span>
@@ -131,14 +134,37 @@ export function TeacherDashboard({
               type="button"
               onClick={onResetDemoData}
               title="Kembalikan data contoh awal Kelas 2B SDN Harapan Nusantara"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-cream-border bg-cream px-3 py-2 text-xs font-semibold text-charcoal hover:bg-cream-soft"
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl border-2 border-white bg-white/80 px-4 text-sm font-bold text-charcoal hover:bg-white"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset Demo</span>
             </button>
           </div>
-        </div>
-
+      }
+      infoTitle="Tentang Dasbor Guru & Orang Tua"
+      speakText="Langkah empat. Pilih siswa untuk melihat profil dan rencana akomodasinya. Centang akomodasi yang sudah dilakukan, lalu cetak laporan untuk dibicarakan bersama psikolog atau dokter tumbuh kembang."
+      info={
+        <>
+          <InfoBlock heading={`Tahap 4 dari 4 • ${store.classroomName}`}>
+            <p>
+              Pemetaan profil risiko belajar kelas secara non-klinis serta pemantauan akomodasi
+              mengajar berdasarkan Permendikbudristek No. 48 Tahun 2023.
+            </p>
+          </InfoBlock>
+          <InfoBlock heading="Cara memakai">
+            <p>Daftar Kelas: lihat ringkasan kelas, saring siswa berdasarkan tingkat risiko, lalu tekan Pilih Siswa.</p>
+            <p>Profil Siswa: lihat peta risiko, huruf &amp; kata prioritas latihan, dan matriks akomodasi. Centang akomodasi yang sudah diterapkan (tersimpan otomatis).</p>
+            <p>Gunakan tombol Cetak / Simpan PDF untuk laporan orang tua &amp; psikolog.</p>
+            <p>Reset Demo mengembalikan data contoh awal Kelas 2B SDN Harapan Nusantara.</p>
+          </InfoBlock>
+        </>
+      }
+      tabs={tabs}
+      activeTab={tab}
+      onTabChange={(id) => setTab(id as DashTab)}
+    >
+      <StepPanel active={tab === 'kelas'} className="no-print">
+      <section className="rounded-2xl border border-cream-border bg-white p-5 sm:p-6">
         {/* Form Tambah Siswa Baru */}
         {showAddForm && (
           <form
@@ -373,7 +399,10 @@ export function TeacherDashboard({
                       <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          onClick={() => onSelectStudent(record.profile.id)}
+                          onClick={() => {
+                            onSelectStudent(record.profile.id);
+                            setTab('profil');
+                          }}
                           className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                             isCurrent
                               ? 'bg-teal-brand text-white'
@@ -392,7 +421,10 @@ export function TeacherDashboard({
         </div>
       </section>
 
+      </StepPanel>
+
       {/* Detail Laporan & Matriks Akomodasi Siswa Terpilih */}
+      <StepPanel active={tab === 'profil'} printable>
       {selectedRecord && (
         <StudentReportDetail
           record={selectedRecord}
@@ -405,6 +437,7 @@ export function TeacherDashboard({
           }
         />
       )}
-    </div>
+      </StepPanel>
+    </PageShell>
   );
 }

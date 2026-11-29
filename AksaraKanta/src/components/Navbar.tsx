@@ -15,25 +15,28 @@ import { KantaMascot } from './KantaMascot';
 
 interface NavItem {
   id: AppView;
+  /** Nama resmi langkah (dibacakan pembaca layar). */
   label: string;
+  /** Label singkat yang tampil di menu bawah. */
+  short: string;
   icon: ComponentType<{ className?: string }>;
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'home', label: 'Beranda', icon: Home },
-  { id: 'handwriting', label: '1. Skrining Tulisan', icon: PenTool },
-  { id: 'reading', label: '2. Skrining Suara', icon: Mic },
-  { id: 'reader', label: '3. Pembaca Adaptif', icon: BookOpen },
-  { id: 'dashboard', label: '4. Dasbor Guru', icon: ClipboardList },
+  { id: 'home', label: 'Beranda', short: 'Beranda', icon: Home },
+  { id: 'handwriting', label: '1. Skrining Tulisan', short: 'Tulis', icon: PenTool },
+  { id: 'reading', label: '2. Skrining Suara', short: 'Suara', icon: Mic },
+  { id: 'reader', label: '3. Pembaca Adaptif', short: 'Baca', icon: BookOpen },
+  { id: 'dashboard', label: '4. Dasbor Guru', short: 'Hasil', icon: ClipboardList },
 ];
 
 /** Satu warna khas per langkah, dipakai konsisten di menu, beranda, dan judul halaman. */
-export const VIEW_COLORS: Record<AppView, { active: string; icon: string }> = {
-  home: { active: 'bg-charcoal text-white', icon: 'text-charcoal' },
-  handwriting: { active: 'bg-sun text-charcoal', icon: 'text-sun-deep' },
-  reading: { active: 'bg-berry-deep text-white', icon: 'text-berry-deep' },
-  reader: { active: 'bg-mint-deep text-white', icon: 'text-mint-deep' },
-  dashboard: { active: 'bg-grape-deep text-white', icon: 'text-grape-deep' },
+export const VIEW_COLORS: Record<AppView, { active: string; soft: string; text: string }> = {
+  home: { active: 'bg-charcoal text-white', soft: 'bg-cream-soft text-charcoal', text: 'text-charcoal' },
+  handwriting: { active: 'bg-sun text-charcoal', soft: 'bg-sun-soft text-charcoal', text: 'text-charcoal' },
+  reading: { active: 'bg-berry-deep text-white', soft: 'bg-berry-soft text-berry-deep', text: 'text-berry-deep' },
+  reader: { active: 'bg-mint-deep text-white', soft: 'bg-mint-soft text-mint-deep', text: 'text-mint-deep' },
+  dashboard: { active: 'bg-grape-deep text-white', soft: 'bg-grape-soft text-grape-deep', text: 'text-grape-deep' },
 };
 
 interface NavbarProps {
@@ -46,8 +49,6 @@ interface NavbarProps {
   onResetDemoData: () => void;
   /** Langkah yang sudah diselesaikan siswa aktif (ditandai centang). */
   completedViews?: AppView[];
-  showGuide?: boolean;
-  onToggleGuide?: () => void;
 }
 
 export function Navbar({
@@ -59,14 +60,12 @@ export function Navbar({
   onSelectDemoStep,
   onResetDemoData,
   completedViews = [],
-  showGuide = true,
-  onToggleGuide = () => undefined,
 }: NavbarProps) {
   return (
-    <header className="no-print z-30 border-b-2 border-cream-border bg-cream/95 backdrop-blur-sm md:sticky md:top-0">
-      <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
-        {/* Baris 1: identitas + kelompok aksi */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <>
+      {/* Bilah atas tipis: logo, siswa, tampilan, demo */}
+      <header className="no-print z-30 border-b-2 border-cream-border bg-cream/95 backdrop-blur-sm md:sticky md:top-0">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <button
             type="button"
             onClick={() => onSelectView('home')}
@@ -76,13 +75,8 @@ export function Navbar({
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-sun bg-sun-soft">
               <KantaMascot size={40} animated={false} />
             </span>
-            <span className="leading-tight">
-              <span className="block font-lexend text-xl font-bold tracking-tight text-charcoal">
-                Aksara<span className="text-teal-brand">Kanta</span>
-              </span>
-              <span className="hidden text-xs text-charcoal-muted sm:block">
-                Skrining Multimodal &amp; Ruang Baca Ramah Disleksia-Disgrafia SD
-              </span>
+            <span className="font-lexend text-xl font-bold tracking-tight text-charcoal">
+              Aksara<span className="text-teal-brand">Kanta</span>
             </span>
           </button>
 
@@ -111,7 +105,7 @@ export function Navbar({
               </select>
             </div>
 
-            <DisplaySettingsMenu showGuide={showGuide} onToggleGuide={onToggleGuide} />
+            <DisplaySettingsMenu />
 
             <JudgeDemoBar
               onSelectDemoStep={onSelectDemoStep}
@@ -119,50 +113,55 @@ export function Navbar({
             />
           </div>
         </div>
+      </header>
 
-        {/* Baris 2: satu bilah navigasi (geser ke samping di layar kecil) */}
-        <nav
-          aria-label="Navigasi utama"
-          className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-        >
-          <ul className="flex w-max min-w-full gap-1 rounded-2xl border-2 border-cream-border bg-white p-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeView === item.id;
-              const isDone = completedViews.includes(item.id);
-              const color = VIEW_COLORS[item.id];
-              return (
-                <li key={item.id} className="flex-1">
-                  <button
-                    type="button"
-                    onClick={() => onSelectView(item.id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`flex min-h-[44px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-bold transition-colors ${
-                      isActive ? color.active : 'text-charcoal hover:bg-cream-soft'
+      {/* Menu utama: dok besar di bawah layar seperti aplikasi */}
+      <nav
+        aria-label="Navigasi utama"
+        className="no-print fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:bottom-3 sm:px-4 sm:pb-0"
+      >
+        <ul className="mx-auto flex max-w-2xl items-stretch justify-between gap-1 rounded-t-3xl border-2 border-cream-border bg-white p-1.5 shadow-pop sm:rounded-3xl sm:p-2">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeView === item.id;
+            const isDone = completedViews.includes(item.id);
+            const color = VIEW_COLORS[item.id];
+            return (
+              <li key={item.id} className="flex-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectView(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  aria-label={item.label}
+                  className={`flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-1.5 transition-transform hover:-translate-y-0.5 ${
+                    isActive ? 'bg-cream-soft' : ''
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`relative flex h-11 w-11 items-center justify-center rounded-2xl sm:h-12 sm:w-12 ${
+                      isActive ? `${color.active} shadow-chunky-sm` : color.soft
                     }`}
                   >
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${isActive ? '' : color.icon}`}
-                      aria-hidden="true"
-                    />
-                    <span>{item.label}</span>
+                    <Icon className="h-5 w-5 sm:h-6 sm:w-6" />
                     {isDone && (
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-4 w-4 items-center justify-center rounded-full ${
-                          isActive ? 'bg-white/30' : 'bg-mint-deep text-white'
-                        }`}
-                      >
-                        <Check className="h-3 w-3" />
+                      <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-mint-deep text-white">
+                        <Check className="h-2.5 w-2.5" />
                       </span>
                     )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      </div>
-    </header>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`text-xs sm:text-sm ${isActive ? `font-bold ${color.text}` : 'font-semibold text-charcoal-muted'}`}
+                  >
+                    {item.short}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </>
   );
 }
