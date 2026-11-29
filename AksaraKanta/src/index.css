@@ -1,0 +1,193 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-bg-cream: #FFF8EC;
+    --color-text-charcoal: #1F2A44;
+    --color-accent-teal: #2563EB;
+    --color-accent-terracotta: #C2410C;
+    /* Skala ukuran teks aplikasi (diatur lewat tombol "Ukuran Teks" di navbar) */
+    --app-font-scale: 1;
+  }
+
+  html {
+    background-color: #FFF8EC;
+    color: #1F2A44;
+    font-family: 'Lexend', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-size: calc(16px * var(--app-font-scale));
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #FFF8EC;
+    /* Pola titik lembut seperti kertas buku gambar anak */
+    background-image: radial-gradient(#F3E3C3 1.2px, transparent 1.2px);
+    background-size: 26px 26px;
+    color: #1F2A44;
+    line-height: 1.7;
+    letter-spacing: 0.012em;
+  }
+
+  /* Teks rata kiri menjaga jarak antarkata konsisten bagi pembaca disleksia */
+  p,
+  li {
+    text-align: left;
+  }
+
+  /* Huruf miring menyulitkan pembaca disleksia: tampilkan tegak */
+  em,
+  i {
+    font-style: normal;
+    font-weight: 600;
+  }
+
+  :focus-visible {
+    outline: 3px solid #2563EB;
+    outline-offset: 3px;
+    border-radius: 0.75rem;
+  }
+
+  ::selection {
+    background: #FFE9BF;
+    color: #1F2A44;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* ===== Lapisan gaya ramah anak untuk seluruh komponen ===== */
+
+/* Kartu-kartu putih utama mendapat bingkai tebal + bayangan timbul */
+main section.rounded-2xl.bg-white,
+main div.rounded-2xl.bg-white,
+main article.rounded-xl.bg-white {
+  border-width: 2px;
+  box-shadow: 0 6px 0 0 #EFDDBB;
+}
+
+main article.rounded-xl.bg-white {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+main article.rounded-xl.bg-white:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 9px 0 0 #EFDDBB;
+}
+
+/* Tombol utama biru & oranye: efek 3D yang bisa ditekan */
+button.bg-teal-brand,
+a.bg-teal-brand {
+  box-shadow: 0 4px 0 0 #1E40AF;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+}
+
+button.bg-terracotta-brand {
+  box-shadow: 0 4px 0 0 #7C2D12;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+}
+
+button.bg-teal-brand:not(:disabled):hover,
+button.bg-terracotta-brand:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+button.bg-teal-brand:not(:disabled):active,
+button.bg-terracotta-brand:not(:disabled):active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 0 rgba(30, 64, 175, 0.9);
+}
+
+/* Tombol sekunder berbingkai: sedikit timbul */
+main button.border-cream-border.bg-white,
+main button.border-cream-border.bg-cream,
+main button.border-cream-border.bg-cream-soft {
+  box-shadow: 0 3px 0 0 #EFDDBB;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+main button.border-cream-border:not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 #EFDDBB;
+}
+
+/* Kolom isian lebih besar & bersahabat */
+main input[type='text'],
+main input[type='number'],
+main textarea,
+main select {
+  border-width: 2px;
+}
+
+/* Checkbox & slider berwarna ceria */
+input[type='checkbox'],
+input[type='range'] {
+  accent-color: #2563EB;
+}
+
+input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* Gulir halus yang lembut */
+* {
+  scrollbar-color: #EFDDBB transparent;
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background-color: #FFFFFF !important;
+    background-image: none !important;
+    color: #1E293B !important;
+    font-size: 11pt;
+    line-height: 1.45;
+  }
+
+  main section.rounded-2xl.bg-white,
+  main div.rounded-2xl.bg-white,
+  main article.rounded-xl.bg-white {
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-break-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

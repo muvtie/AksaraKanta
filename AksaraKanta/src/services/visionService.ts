@@ -1,0 +1,470 @@
+import {
+  getHandwritingSampleById,
+  HANDWRITING_SAMPLES,
+  type HandwritingSampleId,
+} from '../data/handwritingSamples';
+import { computeRiskAssessment } from '../engine/riskEngine';
+import type {
+  HandwritingAnalysisResult,
+  HandwritingAnomalyType,
+  HandwritingFinding,
+  NormalizedBox2D,
+  RiskLevel,
+} from '../types';
+
+export interface AnalyzeHandwritingInput {
+  studentId: string;
+  imageDataUrl: string;
+  expectedText: string;
+  sampleId?: HandwritingSampleId | string;
+  apiKey?: string;
+  endpointUrl?: string;
+}
+
+const VALID_ANOMALY_TYPES = new Set<HandwritingAnomalyType>([
+  'letter_reversal',
+  'baseline_drift',
+  'spacing_anomaly',
+  'letter_omission',
+  'inconsistent_size',
+]);
+
+const VALID_SEVERITIES = new Set<RiskLevel>(['low', 'moderate', 'high']);
+
+export const VISION_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    extractedText: { type: 'STRING' },
+    mirrorReversalCount: { type: 'INTEGER' },
+    reversedPairs: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+    },
+    baselineDriftDeg: { type: 'NUMBER' },
+    spacingIrregularityIndex: { type: 'NUMBER' },
+    pedagogicalSummary: { type: 'STRING' },
+    findings: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          type: {
+            type: 'STRING',
+            enum: [
+              'letter_reversal',
+              'baseline_drift',
+              'spacing_anomaly',
+              'letter_omission',
+              'inconsistent_size',
+            ],
+          },
+          label: { type: 'STRING' },
+          detail: { type: 'STRING' },
+          severity: {
+            type: 'STRING',
+            enum: ['low', 'moderate', 'high'],
+          },
+          confidence: { type: 'NUMBER' },
+          box2d: {
+            type: 'ARRAY',
+            items: { type: 'NUMBER' },
+          },
+          targetToken: { type: 'STRING' },
+          writtenToken: { type: 'STRING' },
+        },
+        required: ['type', 'label', 'detail', 'severity', 'box2d'],
+      },
+    },
+  },
+  required: [
+    'extractedText',
+    'mirrorReversalCount',
+    'reversedPairs',
+    'baselineDriftDeg',
+    'spacingIrregularityIndex',
+    'pedagogicalSummary',
+    'findings',
+  ],
+} as const;
+
+function clampCoord(value: unknown, fallback: number): number {
+  const num = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return Math.max(0, Math.min(1000, Math.round(num)));
+}
+
+export function sanitizeBox2d(raw: unknown): NormalizedBox2D {
+  if (!Array.isArray(raw) || raw.length < 4) {
+    return [250, 150, 400, 450];
+  }
+  const y1 = clampCoord(raw[0], 250);
+  const x1 = clampCoord(raw[1], 150);
+  const y2 = clampCoord(raw[2], y1 + 80);
+  const x2 = clampCoord(raw[3], x1 + 120);
+
+  const ymin = Math.min(y1, y2);
+  const xmin = Math.min(x1, x2);
+  const ymax = Math.min(1000, Math.max(ymin + 30, Math.max(y1, y2)));
+  const xmax = Math.min(1000, Math.max(xmin + 30, Math.max(x1, x2)));
+
+  return [ymin, xmin, ymax, xmax];
+}
+
+function finalizeWithDeterministicScore(
+  draft: Omit<HandwritingAnalysisResult, 'dysgraphiaScore' | 'riskLevel'>
+): HandwritingAnalysisResult {
+  const provisional: HandwritingAnalysisResult = {
+    ...draft,
+    dysgraphiaScore: 0,
+    riskLevel: 'low',
+  };
+  const assessment = computeRiskAssessment(provisional);
+  return {
+    ...provisional,
+    dysgraphiaScore: assessment.dysgraphiaScore,
+    riskLevel: assessment.dysgraphiaRisk,
+  };
+}
+
+function parseDataUrl(dataUrl: string): { mimeType: string; base64Data: string } | null {
+  const base64Match = dataUrl.match(/^data:([^;,]+);base64,(.+)$/s);
+  if (base64Match) {
+    return { mimeType: base64Match[1], base64Data: base64Match[2] };
+  }
+  return null;
+}
+
+async function rasterizeSvgDataUrlToPng(
+  dataUrl: string
+): Promise<{ mimeType: string; base64Data: string } | null> {
+  const direct = parseDataUrl(dataUrl);
+  if (direct && direct.mimeType !== 'image/svg+xml') {
+    return direct;
+  }
+
+  if (
+    typeof document === 'undefined' ||
+    typeof Image === 'undefined' ||
+    (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))
+  ) {
+    return direct;
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val: { mimeType: string; base64Data: string } | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      resolve(val);
+    };
+
+    const timeoutId = window.setTimeout(() => finish(direct), 400);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || 1000;
+        canvas.height = img.naturalHeight || 600;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          finish(direct);
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        const pngUrl = canvas.toDataURL('image/png');
+        finish(parseDataUrl(pngUrl));
+      } catch {
+        finish(direct);
+      }
+    };
+    img.onerror = () => finish(direct);
+    img.src = dataUrl;
+  });
+}
+
+function buildVisionPrompt(expectedText: string): string {
+  return [
+    'Anda adalah asisten skrining awal pedagogis disgrafia untuk siswa SD kelas 1-3 Bahasa Indonesia (non-klinis).',
+    `Kalimat dikte target: "${expectedText}".`,
+    'Analisis foto tulisan tangan pada buku tulis berikut secara cermat:',
+    '1. Transkripsikan teks apa adanya sesuai bentuk huruf yang tertulis (extractedText), termasuk bila huruf b tertulis d atau p tertulis q.',
+    '2. Deteksi anomali: letter_reversal (pembalikan b/d, p/q, m/w, u/n), baseline_drift (kemiringan baris menjauhi garis buku), spacing_anomaly (kata menyatu atau jarak terlalu lebar), letter_omission (huruf hilang), inconsistent_size.',
+    '3. Berikan koordinat bounding box [ymin, xmin, ymax, xmax] ternormalisasi pada skala 0 sampai 1000 untuk setiap temuan.',
+    '4. Tuliskan label singkat dan penjelasan pedagogis ramah guru dalam Bahasa Indonesia.',
+  ].join('\n');
+}
+
+function normalizeFindingsFromAi(rawFindings: unknown): HandwritingFinding[] {
+  if (!Array.isArray(rawFindings)) return [];
+
+  return rawFindings.map((item, idx) => {
+    const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const rawType = String(obj.type ?? 'letter_reversal') as HandwritingAnomalyType;
+    const type: HandwritingAnomalyType = VALID_ANOMALY_TYPES.has(rawType)
+      ? rawType
+      : 'spacing_anomaly';
+
+    const rawSeverity = String(obj.severity ?? 'moderate') as RiskLevel;
+    const severity: RiskLevel = VALID_SEVERITIES.has(rawSeverity)
+      ? rawSeverity
+      : 'moderate';
+
+    const confidenceNum =
+      typeof obj.confidence === 'number' && Number.isFinite(obj.confidence)
+        ? Math.max(0, Math.min(1, obj.confidence))
+        : 0.85;
+
+    return {
+      id: `ai-finding-${idx + 1}`,
+      type,
+      label: String(obj.label ?? `Temuan #${idx + 1}`),
+      detail: String(obj.detail ?? 'Indikasi variasi visual-motorik pada area ini.'),
+      severity,
+      confidence: confidenceNum,
+      box2d: sanitizeBox2d(obj.box2d),
+      targetToken: obj.targetToken ? String(obj.targetToken) : undefined,
+      writtenToken: obj.writtenToken ? String(obj.writtenToken) : undefined,
+    };
+  });
+}
+
+async function callGeminiVisionDirect(
+  input: AnalyzeHandwritingInput,
+  apiKey: string
+): Promise<HandwritingAnalysisResult> {
+  const inlineImage = await rasterizeSvgDataUrlToPng(input.imageDataUrl);
+  if (!inlineImage) {
+    throw new Error('Format citra tidak dapat diproses untuk Gemini Vision API.');
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: buildVisionPrompt(input.expectedText) },
+            {
+              inlineData: {
+                mimeType: inlineImage.mimeType,
+                data: inlineImage.base64Data,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: VISION_RESPONSE_SCHEMA,
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Gemini Vision HTTP ${response.status}`);
+  }
+
+  const payload = (await response.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const jsonText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!jsonText) {
+    throw new Error('Respons JSON Gemini Vision kosong.');
+  }
+
+  const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+  const findings = normalizeFindingsFromAi(parsed.findings);
+
+  return finalizeWithDeterministicScore({
+    id: `hw-live-${Date.now()}`,
+    studentId: input.studentId,
+    sampleId: input.sampleId,
+    analyzedAt: new Date().toISOString(),
+    mode: 'vision_ai',
+    sourceBadge: 'Mode Live Gemini Vision AI',
+    imageDataUrl: input.imageDataUrl,
+    extractedText: String(parsed.extractedText ?? ''),
+    expectedText: input.expectedText,
+    mirrorReversalCount: Math.max(0, Number(parsed.mirrorReversalCount ?? 0)),
+    reversedPairs: Array.isArray(parsed.reversedPairs)
+      ? parsed.reversedPairs.map(String)
+      : [],
+    baselineDriftDeg: Number(parsed.baselineDriftDeg ?? 0),
+    spacingIrregularityIndex: Math.max(
+      0,
+      Math.min(100, Number(parsed.spacingIrregularityIndex ?? 0))
+    ),
+    findings,
+    pedagogicalSummary: String(
+      parsed.pedagogicalSummary ??
+        'Analisis otomatis Gemini Vision berhasil memetakan fitur tulisan tangan siswa.'
+    ),
+  });
+}
+
+async function callBackendVisionEndpoint(
+  input: AnalyzeHandwritingInput,
+  endpointUrl: string
+): Promise<HandwritingAnalysisResult> {
+  const inlineImage = await rasterizeSvgDataUrlToPng(input.imageDataUrl);
+
+  const response = await fetch(endpointUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      studentId: input.studentId,
+      imageDataUrl: input.imageDataUrl,
+      imageBase64: inlineImage?.base64Data,
+      mimeType: inlineImage?.mimeType,
+      expectedText: input.expectedText,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Vision endpoint HTTP ${response.status}`);
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    throw new Error('Endpoint bukan layanan JSON aktif.');
+  }
+
+  const parsed = (await response.json()) as Record<string, unknown>;
+  const findings = normalizeFindingsFromAi(parsed.findings);
+
+  return finalizeWithDeterministicScore({
+    id: `hw-api-${Date.now()}`,
+    studentId: input.studentId,
+    sampleId: input.sampleId,
+    analyzedAt: new Date().toISOString(),
+    mode: 'vision_ai',
+    sourceBadge: 'Mode Live Gemini Vision AI',
+    imageDataUrl: input.imageDataUrl,
+    extractedText: String(parsed.extractedText ?? ''),
+    expectedText: input.expectedText,
+    mirrorReversalCount: Math.max(0, Number(parsed.mirrorReversalCount ?? 0)),
+    reversedPairs: Array.isArray(parsed.reversedPairs)
+      ? parsed.reversedPairs.map(String)
+      : [],
+    baselineDriftDeg: Number(parsed.baselineDriftDeg ?? 0),
+    spacingIrregularityIndex: Math.max(
+      0,
+      Math.min(100, Number(parsed.spacingIrregularityIndex ?? 0))
+    ),
+    findings,
+    pedagogicalSummary: String(
+      parsed.pedagogicalSummary ?? 'Hasil analisis diterima dari endpoint Vision AI.'
+    ),
+  });
+}
+
+export function buildCuratedFallbackResult(
+  input: AnalyzeHandwritingInput
+): HandwritingAnalysisResult {
+  const matchedSample =
+    getHandwritingSampleById(input.sampleId) ??
+    HANDWRITING_SAMPLES.find((sample) => sample.imageDataUrl === input.imageDataUrl);
+
+  if (matchedSample) {
+    return finalizeWithDeterministicScore({
+      id: `hw-sim-${matchedSample.id}-${Date.now()}`,
+      studentId: input.studentId,
+      sampleId: matchedSample.id,
+      analyzedAt: new Date().toISOString(),
+      mode: 'simulation',
+      sourceBadge: 'Mode Simulasi Terkurasi',
+      imageDataUrl: input.imageDataUrl,
+      extractedText: matchedSample.writtenText,
+      expectedText: input.expectedText || matchedSample.targetText,
+      mirrorReversalCount: matchedSample.curatedMetrics.mirrorReversalCount,
+      reversedPairs: [...matchedSample.curatedMetrics.reversedPairs],
+      baselineDriftDeg: matchedSample.curatedMetrics.baselineDriftDeg,
+      spacingIrregularityIndex: matchedSample.curatedMetrics.spacingIrregularityIndex,
+      findings: matchedSample.curatedFindings.map((finding) => ({
+        ...finding,
+        box2d: [...finding.box2d] as NormalizedBox2D,
+      })),
+      pedagogicalSummary: matchedSample.curatedSummary,
+    });
+  }
+
+  return finalizeWithDeterministicScore({
+    id: `hw-custom-sim-${Date.now()}`,
+    studentId: input.studentId,
+    analyzedAt: new Date().toISOString(),
+    mode: 'simulation',
+    sourceBadge: 'Mode Simulasi Terkurasi',
+    imageDataUrl: input.imageDataUrl,
+    extractedText: input.expectedText,
+    expectedText: input.expectedText,
+    mirrorReversalCount: 1,
+    reversedPairs: ['b/d'],
+    baselineDriftDeg: 4.5,
+    spacingIrregularityIndex: 42,
+    findings: [
+      {
+        id: 'custom-sim-area-1',
+        type: 'spacing_anomaly',
+        label: 'Area Observasi Spasi & Baris (Pratinjau Offline)',
+        detail:
+          'VITE_GEMINI_API_KEY belum dikonfigurasi untuk analisis piksel kustom; menampilkan penanda observasi simulasi pada area tengah lembar tulis.',
+        severity: 'moderate',
+        confidence: 0.75,
+        box2d: [280, 140, 560, 820],
+      },
+    ],
+    pedagogicalSummary:
+      'Citra kustom dimuat dalam Mode Simulasi Terkurasi. Tambahkan VITE_GEMINI_API_KEY pada berkas .env untuk mengaktifkan ekstraksi koordinat Gemini Vision AI secara langsung.',
+  });
+}
+
+export function hasConfiguredVisionApiKey(explicitKey?: string): boolean {
+  const envKey = (import.meta.env?.VITE_GEMINI_API_KEY as string | undefined)?.trim();
+  return Boolean((explicitKey ?? envKey)?.length);
+}
+
+/**
+ * Menganalisis foto tulisan tangan dengan urutan prioritas:
+ * 1. Endpoint serverless aman (/api/analyze-handwriting atau VITE_VISION_ENDPOINT)
+ * 2. Fallback ke VITE_GEMINI_API_KEY lokal
+ * 3. Fallback mulus ke Mode Simulasi Terkurasi tanpa crash
+ */
+export async function analyzeHandwriting(
+  input: AnalyzeHandwritingInput
+): Promise<HandwritingAnalysisResult> {
+  const apiKey = (
+    input.apiKey ?? (import.meta.env?.VITE_GEMINI_API_KEY as string | undefined)
+  )?.trim();
+  const targetEndpoint =
+    (
+      input.endpointUrl ??
+      (import.meta.env?.VITE_VISION_ENDPOINT as string | undefined)
+    )?.trim() || '/api/analyze-handwriting';
+
+  // Prioritas 1: Proxy Serverless /api/analyze-handwriting
+  if (typeof fetch === 'function') {
+    try {
+      return await callBackendVisionEndpoint(input, targetEndpoint);
+    } catch {
+      // Lanjut ke fallback VITE_GEMINI_API_KEY atau simulasi terkurasi
+    }
+  }
+
+  // Prioritas 2: Kunci VITE_GEMINI_API_KEY lokal (jika tersedia)
+  if (apiKey) {
+    try {
+      return await callGeminiVisionDirect(input, apiKey);
+    } catch {
+      return buildCuratedFallbackResult(input);
+    }
+  }
+
+  // Prioritas 3: Mode Simulasi Terkurasi
+  return buildCuratedFallbackResult(input);
+}
