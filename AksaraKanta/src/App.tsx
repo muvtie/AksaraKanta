@@ -6,6 +6,7 @@ import { EthicalFooter } from './components/EthicalFooter';
 import { HandwritingScreener } from './components/HandwritingScreener';
 import { HomeView } from './components/HomeView';
 import { KantaGuide } from './components/KantaGuide';
+import { applyStoredTextScale } from './components/TextSizeControl';
 import type { JudgeDemoStep } from './components/JudgeDemoBar';
 import { Navbar } from './components/Navbar';
 import { ReadingScreener } from './components/ReadingScreener';
@@ -34,6 +35,7 @@ import { readLocalJson, writeLocalJson } from './utils/speak';
 
 const BUDI_STUDENT_ID = 'hn-2b-budi';
 const JOURNEY_KEY = 'aksarakanta_journey_v1';
+const SHOW_GUIDE_KEY = 'aksarakanta_show_guide_v1';
 
 type JourneyVisits = Record<string, AppView[]>;
 
@@ -48,6 +50,9 @@ export function App() {
 
   const [journeyVisits, setJourneyVisits] = useState<JourneyVisits>(() =>
     readLocalJson<JourneyVisits>(JOURNEY_KEY, {})
+  );
+  const [showGuide, setShowGuide] = useState<boolean>(() =>
+    readLocalJson<boolean>(SHOW_GUIDE_KEY, true)
   );
   const [celebration, setCelebration] = useState<CelebrationMessage | null>(null);
   const dismissCelebration = useCallback(() => setCelebration(null), []);
@@ -68,6 +73,17 @@ export function App() {
       return next;
     });
   }, [activeView, activeStudent.id]);
+
+  useEffect(() => {
+    applyStoredTextScale();
+  }, []);
+
+  function toggleGuide() {
+    setShowGuide((prev) => {
+      writeLocalJson(SHOW_GUIDE_KEY, !prev);
+      return !prev;
+    });
+  }
 
   // Kembali ke atas halaman setiap pindah langkah
   useEffect(() => {
@@ -211,10 +227,14 @@ export function App() {
         onSelectDemoStep={handleSelectDemoStep}
         onResetDemoData={handleResetDemoData}
         completedViews={completedViews}
+        showGuide={showGuide}
+        onToggleGuide={toggleGuide}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        <KantaGuide view={activeView} student={activeStudent} />
+        {showGuide && (
+          <KantaGuide view={activeView} student={activeStudent} onHide={toggleGuide} />
+        )}
 
         {activeView === 'home' && (
           <HomeView
