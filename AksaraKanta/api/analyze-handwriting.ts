@@ -2,6 +2,10 @@
  * Vercel Serverless Function: POST /api/analyze-handwriting
  * Memanggil Gemini Multimodal Vision API di sisi server menggunakan process.env.GEMINI_API_KEY
  * agar kunci rahasia tidak bocor ke bundle browser.
+ *
+ * Model utama: process.env.GEMINI_MODEL (default gemini-2.5-flash).
+ * Bila kuota habis (HTTP 429) atau server sibuk (HTTP 503), otomatis mencoba
+ * gemini-2.5-flash-lite yang punya kuota gratis terpisah.
  */
 
 export interface ServerlessRequest {
@@ -14,6 +18,9 @@ export interface ServerlessResponse {
   json: (payload: unknown) => void;
   setHeader?: (name: string, value: string) => void;
 }
+
+const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+const FALLBACK_MODEL = 'gemini-2.5-flash-lite';
 
 const VISION_RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -111,6 +118,7 @@ export default async function handler(
     });
     return;
   }
+  const key: string = apiKey;
 
   const body = parseBody(req.body);
   const inlineImage = extractInlineImage(body);
@@ -126,38 +134,50 @@ export default async function handler(
     'Anda adalah asisten skrining awal pedagogis disgrafia untuk siswa SD kelas 1-3 Bahasa Indonesia (non-klinis).',
     `Kalimat dikte target: "${expectedText}".`,
     'Transkripsikan tulisan tangan apa adanya (termasuk b/d atau p/q terbalik), deteksi letter_reversal, baseline_drift, spacing_anomaly, letter_omission, inconsistent_size beserta koordinat [ymin, xmin, ymax, xmax] skala 0-1000 dan penjelasan Bahasa Indonesia.',
+    'Jika ragu apakah sebuah huruf terbalik, beri confidence rendah dan jangan mengarang temuan.',
   ].join('\n');
 
-  try {
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey
+  const requestBody = JSON.stringify({
+    contents: [
+      {
+        parts: [
+          { text: prompt },
+          {
+            inlineData: {
+              mimeType: inlineImage.mimeType,
+              data: inlineImage.base64Data,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+      responseSchema: VISION_RESPONSE_SCHEMA,
+    },
+  });
+
+  const callModel = (model: string) =>
+    fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        key
       )}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                {
-                  inlineData: {
-                    mimeType: inlineImage.mimeType,
-                    data: inlineImage.base64Data,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json',
-            responseSchema: VISION_RESPONSE_SCHEMA,
-          },
-        }),
+        body: requestBody,
       }
     );
+
+  try {
+    let geminiRes = await callModel(PRIMARY_MODEL);
+    if (
+      (geminiRes.status === 429 || geminiRes.status === 503) &&
+      PRIMARY_MODEL !== FALLBACK_MODEL
+    ) {
+      geminiRes = await callModel(FALLBACK_MODEL);
+    }
 
     if (!geminiRes.ok) {
       res.status(geminiRes.status).json({
