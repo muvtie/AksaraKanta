@@ -3,9 +3,9 @@
  * Memanggil Gemini Multimodal Audio API di sisi server menggunakan process.env.GEMINI_API_KEY
  * dengan instruksi ketat Verbatim Phonetic Transcription Bahasa Indonesia.
  *
- * Model utama: process.env.GEMINI_MODEL (default gemini-2.5-flash).
- * Bila kuota habis (HTTP 429) atau server sibuk (HTTP 503), otomatis mencoba
- * gemini-2.5-flash-lite yang punya kuota gratis terpisah.
+ * Model utama: process.env.GEMINI_MODEL (default gemini-3.8-flash).
+ * Bila model tidak tersedia (404), kuota habis (429), atau server sibuk (503), otomatis mencoba
+ * gemini-3.5-flash-lite yang punya kuota gratis terpisah.
  */
 
 interface ServerlessRequest {
@@ -18,8 +18,8 @@ interface ServerlessResponse {
   json: (payload: unknown) => void;
 }
 
-const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
-const FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
+const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 
 const VERBATIM_AUDIO_PROMPT = [
   'Anda adalah penyalin fonetik VERBATIM untuk skrining awal disleksia siswa SD Bahasa Indonesia.',
@@ -110,7 +110,7 @@ export default async function handler(
   try {
     let geminiRes = await callModel(PRIMARY_MODEL);
     if (
-      (geminiRes.status === 429 || geminiRes.status === 503) &&
+      [404, 429, 503].includes(geminiRes.status) &&
       PRIMARY_MODEL !== FALLBACK_MODEL
     ) {
       geminiRes = await callModel(FALLBACK_MODEL);
