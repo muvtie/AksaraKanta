@@ -2,6 +2,10 @@
  * Vercel Serverless Function: POST /api/transcribe-verbatim
  * Memanggil Gemini Multimodal Audio API di sisi server menggunakan process.env.GEMINI_API_KEY
  * dengan instruksi ketat Verbatim Phonetic Transcription Bahasa Indonesia.
+ *
+ * Model utama: process.env.GEMINI_MODEL (default gemini-2.5-flash).
+ * Bila kuota habis (HTTP 429) atau server sibuk (HTTP 503), otomatis mencoba
+ * gemini-2.5-flash-lite yang punya kuota gratis terpisah.
  */
 
 interface ServerlessRequest {
@@ -14,13 +18,17 @@ interface ServerlessResponse {
   json: (payload: unknown) => void;
 }
 
+const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+const FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+
 const VERBATIM_AUDIO_PROMPT = [
   'Anda adalah penyalin fonetik VERBATIM untuk skrining awal disleksia siswa SD Bahasa Indonesia.',
   'ATURAN KETAT:',
   '1. Transkripsikan persis apa yang diucapkan anak apa adanya tanpa memperbaiki ejaan atau tata bahasa.',
   '2. JANGAN mengoreksi salah ucap atau huruf/suku kata terbalik (contoh: "duku", "kepala", "patik" harus tetap ditulis persis seperti yang terdengar).',
   '3. Pertahankan setiap gagap atau pengulangan suku kata/kata (contoh: "bu- buku", "du- duduk", "bola bola").',
-  '4. Keluarkan HANYA teks transkrip ucapan tanpa tanda kutip atau penjelasan tambahan.',
+  '4. Jangan menambahkan kata yang tidak terdengar, walaupun kata itu ada di kalimat acuan. Kata yang dilewati anak tidak ditulis.',
+  '5. Keluarkan HANYA teks transkrip ucapan tanpa tanda kutip atau penjelasan tambahan.',
 ].join('\n');
 
 function parseBody(raw: unknown): Record<string, unknown> {
@@ -51,6 +59,7 @@ export default async function handler(
     });
     return;
   }
+  const key: string = apiKey;
 
   const body = parseBody(req.body);
   const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64 : '';
@@ -65,36 +74,47 @@ export default async function handler(
     return;
   }
 
-  try {
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey
+  const requestBody = JSON.stringify({
+    contents: [
+      {
+        parts: [
+          {
+            text: `${VERBATIM_AUDIO_PROMPT}\nKalimat acuan yang dicoba dibaca anak (hanya konteks, JANGAN disalin bila anak salah ucap): "${targetText}"`,
+          },
+          {
+            inlineData: {
+              mimeType,
+              data: audioBase64,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.0,
+    },
+  });
+
+  const callModel = (model: string) =>
+    fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        key
       )}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `${VERBATIM_AUDIO_PROMPT}\nKalimat acuan yang dicoba dibaca anak (jangan menyalin bila anak salah ucap): "${targetText}"`,
-                },
-                {
-                  inlineData: {
-                    mimeType,
-                    data: audioBase64,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.0,
-          },
-        }),
+        body: requestBody,
       }
     );
+
+  try {
+    let geminiRes = await callModel(PRIMARY_MODEL);
+    if (
+      (geminiRes.status === 429 || geminiRes.status === 503) &&
+      PRIMARY_MODEL !== FALLBACK_MODEL
+    ) {
+      geminiRes = await callModel(FALLBACK_MODEL);
+    }
 
     if (!geminiRes.ok) {
       res.status(geminiRes.status).json({
