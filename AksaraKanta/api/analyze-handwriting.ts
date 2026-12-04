@@ -27,6 +27,18 @@ const VISION_RESPONSE_SCHEMA = {
   properties: {
     extractedText: { type: 'STRING' },
     intendedText: { type: 'STRING' },
+    words: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          written: { type: 'STRING' },
+          intended: { type: 'STRING' },
+          box2d: { type: 'ARRAY', items: { type: 'NUMBER' } },
+        },
+        required: ['written', 'intended', 'box2d'],
+      },
+    },
     mirrorReversalCount: { type: 'INTEGER' },
     reversedPairs: { type: 'ARRAY', items: { type: 'STRING' } },
     baselineDriftDeg: { type: 'NUMBER' },
@@ -137,7 +149,8 @@ export default async function handler(
     'Kerjakan berurutan:',
     '1. extractedText: salin huruf demi huruf PERSIS seperti bentuk yang tertulis di foto, baris demi baris dipisah spasi. JANGAN membetulkan ejaan dan JANGAN mengganti dengan kata yang benar. Jika bentuk hurufnya d, tulis d walaupun kata yang benar memakai b.',
     '2. intendedText: tebak kata/kalimat Bahasa Indonesia yang kemungkinan dimaksud anak berdasarkan kosakata umum. Jika tulisan sudah benar, isi sama dengan extractedText.',
-    '3. Bandingkan extractedText dengan intendedText untuk mendeteksi letter_reversal (b/d, p/q, m/w, u/n, s/z, angka terbalik) dan letter_omission. Isi reversedPairs dengan format "b->d" (huruf seharusnya->yang tertulis) dan mirrorReversalCount sesuai jumlah huruf terbalik.',
+    '3. Bandingkan extractedText dengan intendedText untuk mendeteksi letter_reversal (b/d, p/q, b/p, d/q, m/w, u/n, s/z, angka terbalik) dan letter_omission. Huruf yang tertulis sebagai pasangan cerminnya (mis. "dola" untuk "bola", "aqel" untuk "apel") WAJIB dihitung letter_reversal walaupun bentuk hurufnya rapi. Isi reversedPairs dengan format "b->d" (huruf seharusnya->yang tertulis) dan mirrorReversalCount sesuai jumlah huruf terbalik.',
+    '3b. words: daftar SETIAP kata yang tertulis, berisi written (persis seperti tertulis), intended (kata yang dimaksud), dan box2d kata tersebut.',
     '4. Deteksi baseline_drift (baselineDriftDeg = kemiringan rata-rata baris dalam derajat), spacing_anomaly, dan inconsistent_size. spacingIrregularityIndex memakai skala 0-100 (0 = spasi sangat rapi).',
     '5. box2d = [ymin, xmin, ymax, xmax] skala 0-1000 relatif terhadap SELURUH foto, mengelilingi huruf atau kata yang dimaksud dengan rapat.',
     '6. Jangan mengarang temuan. Jika ragu, beri confidence rendah. Jika foto tidak berisi tulisan tangan atau tidak terbaca, kosongkan extractedText dan findings, lalu jelaskan di pedagogicalSummary.',
