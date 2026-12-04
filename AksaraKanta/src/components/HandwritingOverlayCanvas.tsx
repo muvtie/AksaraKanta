@@ -204,7 +204,7 @@ export function HandwritingOverlayCanvas({
       {/* Perbandingan Kalimat Target vs Transkripsi Tertulis */}
       <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-cream-border bg-cream p-3.5 text-xs sm:grid-cols-2">
         <div>
-          <span className="font-semibold text-charcoal-muted">Kalimat Dikte Target:</span>
+          <span className="font-semibold text-charcoal-muted">Kata yang Dimaksud (tebakan AI):</span>
           <p className="mt-0.5 font-lexend text-sm font-medium text-charcoal">
             {expectedText || '—'}
           </p>
