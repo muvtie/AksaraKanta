@@ -182,6 +182,73 @@ async function rasterizeSvgDataUrlToPng(
   });
 }
 
+const MAX_UPLOAD_SIDE_PX = 1600;
+const MAX_UPLOAD_BASE64_CHARS = 3500000;
+
+function canUseCanvas(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    typeof Image !== 'undefined' &&
+    !(typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))
+  );
+}
+
+/**
+ * Memperkecil foto (mis. kamera HP 12 MP) menjadi JPEG maks. 1600 px agar muat
+ * di batas request serverless Vercel (4,5 MB) dan tetap tajam untuk dibaca Gemini.
+ * Bila browser tidak bisa membaca formatnya (mis. HEIC di Chrome), data asli dikembalikan.
+ */
+export async function downscaleImageDataUrl(dataUrl: string): Promise<string> {
+  if (!canUseCanvas() || !dataUrl.startsWith('data:image/')) return dataUrl;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val: string) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      resolve(val);
+    };
+
+    const timeoutId = window.setTimeout(() => finish(dataUrl), 8000);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const srcW = img.naturalWidth || 1000;
+        const srcH = img.naturalHeight || 600;
+        const scale = Math.min(1, MAX_UPLOAD_SIDE_PX / Math.max(srcW, srcH));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(srcW * scale));
+        canvas.height = Math.max(1, Math.round(srcH * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          finish(dataUrl);
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const jpegUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const isSvg = dataUrl.startsWith('data:image/svg+xml');
+        finish(isSvg || jpegUrl.length < dataUrl.length ? jpegUrl : dataUrl);
+      } catch {
+        finish(dataUrl);
+      }
+    };
+    img.onerror = () => finish(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+async function prepareInlineImage(
+  dataUrl: string
+): Promise<{ mimeType: string; base64Data: string } | null> {
+  const small = await downscaleImageDataUrl(dataUrl);
+  const parsed = parseDataUrl(small);
+  if (parsed && parsed.mimeType !== 'image/svg+xml') return parsed;
+  return rasterizeSvgDataUrlToPng(small);
+}
+
 function buildVisionPrompt(expectedText: string): string {
   return [
     'Anda adalah asisten skrining awal pedagogis disgrafia untuk siswa SD kelas 1-3 Bahasa Indonesia (non-klinis).',
@@ -232,12 +299,12 @@ async function callGeminiVisionDirect(
   input: AnalyzeHandwritingInput,
   apiKey: string
 ): Promise<HandwritingAnalysisResult> {
-  const inlineImage = await rasterizeSvgDataUrlToPng(input.imageDataUrl);
+  const inlineImage = await prepareInlineImage(input.imageDataUrl);
   if (!inlineImage) {
     throw new Error('Format citra tidak dapat diproses untuk Gemini Vision API.');
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
 
@@ -312,16 +379,21 @@ async function callBackendVisionEndpoint(
   input: AnalyzeHandwritingInput,
   endpointUrl: string
 ): Promise<HandwritingAnalysisResult> {
-  const inlineImage = await rasterizeSvgDataUrlToPng(input.imageDataUrl);
+  const inlineImage = await prepareInlineImage(input.imageDataUrl);
+  if (!inlineImage) {
+    throw new Error('Format citra tidak dapat diproses untuk Vision endpoint.');
+  }
+  if (inlineImage.base64Data.length > MAX_UPLOAD_BASE64_CHARS) {
+    throw new Error('Foto terlalu besar untuk dikirim ke server.');
+  }
 
   const response = await fetch(endpointUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       studentId: input.studentId,
-      imageDataUrl: input.imageDataUrl,
-      imageBase64: inlineImage?.base64Data,
-      mimeType: inlineImage?.mimeType,
+      imageBase64: inlineImage.base64Data,
+      mimeType: inlineImage.mimeType,
       expectedText: input.expectedText,
     }),
   });
@@ -411,16 +483,16 @@ export function buildCuratedFallbackResult(
       {
         id: 'custom-sim-area-1',
         type: 'spacing_anomaly',
-        label: 'Area Observasi Spasi & Baris (Pratinjau Offline)',
+        label: 'Analisis AI Belum Berhasil (Penanda Contoh)',
         detail:
-          'VITE_GEMINI_API_KEY belum dikonfigurasi untuk analisis piksel kustom; menampilkan penanda observasi simulasi pada area tengah lembar tulis.',
+          'Foto belum berhasil dianalisis AI (koneksi terputus, kuota habis, atau format foto tidak didukung). Kotak ini hanya penanda contoh. Tekan Analisis Ulang atau coba foto lain berformat JPG/PNG.',
         severity: 'moderate',
         confidence: 0.75,
         box2d: [280, 140, 560, 820],
       },
     ],
     pedagogicalSummary:
-      'Citra kustom dimuat dalam Mode Simulasi Terkurasi. Tambahkan VITE_GEMINI_API_KEY pada berkas .env untuk mengaktifkan ekstraksi koordinat Gemini Vision AI secara langsung.',
+      'Foto belum berhasil dianalisis Gemini Vision AI, sehingga yang tampil hanya penanda simulasi. Periksa koneksi internet lalu tekan Analisis Ulang. Jika tetap gagal, foto ulang dengan cahaya terang dalam format JPG/PNG.',
   });
 }
 
