@@ -238,6 +238,16 @@ export function HandwritingScreener({
     >
       {/* ===== Langkah 1: Pilih Tulisan ===== */}
       <StepPanel active={tab === 'pilih'} className="space-y-5">
+        {isAnalyzing && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-3 rounded-2xl border-2 border-teal-brand/40 bg-teal-surface p-4 font-lexend text-base font-bold text-charcoal"
+          >
+            <RefreshCw className="h-5 w-5 animate-spin text-teal-brand" aria-hidden="true" />
+            <span>Kanta sedang membaca tulisan... biasanya 10-30 detik.</span>
+          </div>
+        )}
         <section className="rounded-2xl border border-cream-border bg-white p-5 sm:p-6">
           <p className="font-lexend text-xl font-bold text-charcoal">
             Pilih Cepat Sampel Uji Buku Tulis (Siap Demo)
@@ -470,6 +480,18 @@ export function HandwritingScreener({
                   );
                 })}
               </ul>
+            ) : !analysisResult.extractedText.trim() ? (
+              <div
+                role="alert"
+                className="mt-4 space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-charcoal"
+              >
+                <p className="font-bold">AI belum bisa membaca tulisan di foto ini.</p>
+                <p>{analysisResult.pedagogicalSummary}</p>
+                <p className="text-xs text-charcoal-muted">
+                  Tips: foto dari atas tegak lurus, cahaya terang tanpa bayangan, dan tulisan
+                  memenuhi sebagian besar foto. Lalu tekan Ganti Tulisan dan foto ulang.
+                </p>
+              </div>
             ) : (
               <div className="mt-4 flex items-center gap-3 rounded-2xl border border-teal-brand/30 bg-teal-surface p-4 text-sm text-charcoal">
                 <CheckCircle2 className="h-6 w-6 shrink-0 text-teal-brand" aria-hidden="true" />
@@ -480,7 +502,7 @@ export function HandwritingScreener({
               </div>
             )}
 
-            <details className="mt-4 rounded-xl bg-cream-soft px-4 py-3 text-xs text-charcoal">
+            <details open className="mt-4 rounded-xl bg-cream-soft px-4 py-3 text-xs text-charcoal">
               <summary className="cursor-pointer font-bold">Ringkasan untuk guru</summary>
               <p className="mt-2 leading-relaxed">{analysisResult.pedagogicalSummary}</p>
             </details>
