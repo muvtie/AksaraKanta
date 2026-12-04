@@ -22,6 +22,7 @@ import {
 import {
   analyzeHandwriting,
   buildCuratedFallbackResult,
+  downscaleImageDataUrl,
 } from '../services/visionService';
 import type { HandwritingAnalysisResult, RiskLevel, StudentProfile } from '../types';
 import {
@@ -137,8 +138,10 @@ export function HandwritingScreener({
     if (!file || !file.type.startsWith('image/')) return;
     const reader = new FileReader();
     reader.onload = async () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) return;
+      // Foto kamera HP bisa 3-8 MB: perkecil dulu agar muat dikirim ke AI dan disimpan di profil.
+      const dataUrl = await downscaleImageDataUrl(rawDataUrl);
       setSelectedSampleId(undefined);
       setImageDataUrl(dataUrl);
       await runVisionAnalysis({
