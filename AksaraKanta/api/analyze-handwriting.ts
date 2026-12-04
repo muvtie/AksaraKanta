@@ -26,6 +26,7 @@ const VISION_RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
     extractedText: { type: 'STRING' },
+    intendedText: { type: 'STRING' },
     mirrorReversalCount: { type: 'INTEGER' },
     reversedPairs: { type: 'ARRAY', items: { type: 'STRING' } },
     baselineDriftDeg: { type: 'NUMBER' },
@@ -129,12 +130,23 @@ export default async function handler(
     return;
   }
 
-  const expectedText = String(body.expectedText ?? '').slice(0, 500);
+  const expectedText = String(body.expectedText ?? '').trim().slice(0, 500);
   const prompt = [
     'Anda adalah asisten skrining awal pedagogis disgrafia untuk siswa SD kelas 1-3 Bahasa Indonesia (non-klinis).',
-    `Kalimat dikte target: "${expectedText}".`,
-    'Transkripsikan tulisan tangan apa adanya (termasuk b/d atau p/q terbalik), deteksi letter_reversal, baseline_drift, spacing_anomaly, letter_omission, inconsistent_size beserta koordinat [ymin, xmin, ymax, xmax] skala 0-1000 dan penjelasan Bahasa Indonesia.',
-    'Jika ragu apakah sebuah huruf terbalik, beri confidence rendah dan jangan mengarang temuan.',
+    'Foto berisi TULISAN TANGAN BEBAS anak (bukan dikte). Anak boleh menulis kata atau kalimat apa saja.',
+    'Kerjakan berurutan:',
+    '1. extractedText: salin huruf demi huruf PERSIS seperti bentuk yang tertulis di foto, baris demi baris dipisah spasi. JANGAN membetulkan ejaan dan JANGAN mengganti dengan kata yang benar. Jika bentuk hurufnya d, tulis d walaupun kata yang benar memakai b.',
+    '2. intendedText: tebak kata/kalimat Bahasa Indonesia yang kemungkinan dimaksud anak berdasarkan kosakata umum. Jika tulisan sudah benar, isi sama dengan extractedText.',
+    '3. Bandingkan extractedText dengan intendedText untuk mendeteksi letter_reversal (b/d, p/q, m/w, u/n, s/z, angka terbalik) dan letter_omission. Isi reversedPairs dengan format "b->d" (huruf seharusnya->yang tertulis) dan mirrorReversalCount sesuai jumlah huruf terbalik.',
+    '4. Deteksi baseline_drift (baselineDriftDeg = kemiringan rata-rata baris dalam derajat), spacing_anomaly, dan inconsistent_size. spacingIrregularityIndex memakai skala 0-100 (0 = spasi sangat rapi).',
+    '5. box2d = [ymin, xmin, ymax, xmax] skala 0-1000 relatif terhadap SELURUH foto, mengelilingi huruf atau kata yang dimaksud dengan rapat.',
+    '6. Jangan mengarang temuan. Jika ragu, beri confidence rendah. Jika foto tidak berisi tulisan tangan atau tidak terbaca, kosongkan extractedText dan findings, lalu jelaskan di pedagogicalSummary.',
+    '7. Tulis label, detail, dan pedagogicalSummary dalam Bahasa Indonesia yang ramah guru dan orang tua.',
+    ...(expectedText
+      ? [
+          `Guru memberi kalimat acuan: "${expectedText}". Pakai HANYA sebagai konteks untuk intendedText, JANGAN disalin ke extractedText.`,
+        ]
+      : []),
   ].join('\n');
 
   const requestBody = JSON.stringify({
