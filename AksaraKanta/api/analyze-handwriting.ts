@@ -154,7 +154,7 @@ export default async function handler(
     '3b. words: daftar SETIAP kata yang tertulis, berisi written (persis seperti tertulis), intended (kata yang dimaksud), dan box2d kata tersebut.',
     '4. Deteksi baseline_drift (baselineDriftDeg = kemiringan rata-rata baris dalam derajat), spacing_anomaly, dan inconsistent_size. spacingIrregularityIndex memakai skala 0-100 (0 = spasi sangat rapi).',
     '5. box2d = [ymin, xmin, ymax, xmax] skala 0-1000 relatif terhadap SELURUH foto, mengelilingi huruf atau kata yang dimaksud dengan rapat.',
-    '6. Jangan mengarang temuan. Jika ragu, beri confidence rendah. Jika foto tidak berisi tulisan tangan atau tidak terbaca, kosongkan extractedText dan findings, lalu jelaskan di pedagogicalSummary.',
+    '6. SELALU usahakan membaca walaupun foto agak buram, miring, gelap, atau tulisannya berantakan. Huruf yang tidak jelas ditulis sebagai tebakan terbaik dan diberi tanda ? setelahnya. Kosongkan extractedText HANYA jika foto benar-benar tidak berisi tulisan, lalu jelaskan alasannya di pedagogicalSummary (mis. terlalu gelap, terlalu jauh, terpotong). Jangan mengarang temuan; jika ragu, beri confidence rendah.',
     '7. Tulis label, detail, dan pedagogicalSummary dalam Bahasa Indonesia yang ramah guru dan orang tua.',
     ...(expectedText
       ? [
