@@ -35,6 +35,7 @@ export const VISION_RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
     extractedText: { type: 'STRING' },
+    intendedText: { type: 'STRING' },
     mirrorReversalCount: { type: 'INTEGER' },
     reversedPairs: {
       type: 'ARRAY',
@@ -182,7 +183,7 @@ async function rasterizeSvgDataUrlToPng(
   });
 }
 
-const MAX_UPLOAD_SIDE_PX = 1600;
+const MAX_UPLOAD_SIDE_PX = 2048;
 const MAX_UPLOAD_BASE64_CHARS = 3500000;
 
 function canUseCanvas(): boolean {
@@ -228,7 +229,7 @@ export async function downscaleImageDataUrl(dataUrl: string): Promise<string> {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const jpegUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const jpegUrl = canvas.toDataURL('image/jpeg', 0.9);
         const isSvg = dataUrl.startsWith('data:image/svg+xml');
         finish(isSvg || jpegUrl.length < dataUrl.length ? jpegUrl : dataUrl);
       } catch {
@@ -250,14 +251,23 @@ async function prepareInlineImage(
 }
 
 function buildVisionPrompt(expectedText: string): string {
+  const acuan = expectedText.trim();
   return [
     'Anda adalah asisten skrining awal pedagogis disgrafia untuk siswa SD kelas 1-3 Bahasa Indonesia (non-klinis).',
-    `Kalimat dikte target: "${expectedText}".`,
-    'Analisis foto tulisan tangan pada buku tulis berikut secara cermat:',
-    '1. Transkripsikan teks apa adanya sesuai bentuk huruf yang tertulis (extractedText), termasuk bila huruf b tertulis d atau p tertulis q.',
-    '2. Deteksi anomali: letter_reversal (pembalikan b/d, p/q, m/w, u/n), baseline_drift (kemiringan baris menjauhi garis buku), spacing_anomaly (kata menyatu atau jarak terlalu lebar), letter_omission (huruf hilang), inconsistent_size.',
-    '3. Berikan koordinat bounding box [ymin, xmin, ymax, xmax] ternormalisasi pada skala 0 sampai 1000 untuk setiap temuan.',
-    '4. Tuliskan label singkat dan penjelasan pedagogis ramah guru dalam Bahasa Indonesia.',
+    'Foto berisi TULISAN TANGAN BEBAS anak (bukan dikte). Anak boleh menulis kata atau kalimat apa saja.',
+    'Kerjakan berurutan:',
+    '1. extractedText: salin huruf demi huruf PERSIS seperti bentuk yang tertulis di foto, baris demi baris dipisah spasi. JANGAN membetulkan ejaan dan JANGAN mengganti dengan kata yang benar. Jika bentuk hurufnya d, tulis d walaupun kata yang benar memakai b.',
+    '2. intendedText: tebak kata/kalimat Bahasa Indonesia yang kemungkinan dimaksud anak berdasarkan kosakata umum. Jika tulisan sudah benar, isi sama dengan extractedText.',
+    '3. Bandingkan extractedText dengan intendedText untuk mendeteksi letter_reversal (b/d, p/q, m/w, u/n, s/z, angka terbalik) dan letter_omission. Isi reversedPairs dengan format "b->d" (huruf seharusnya->yang tertulis) dan mirrorReversalCount sesuai jumlah huruf terbalik.',
+    '4. Deteksi baseline_drift (baselineDriftDeg = kemiringan rata-rata baris dalam derajat), spacing_anomaly, dan inconsistent_size. spacingIrregularityIndex memakai skala 0-100 (0 = spasi sangat rapi).',
+    '5. box2d = [ymin, xmin, ymax, xmax] skala 0-1000 relatif terhadap SELURUH foto, mengelilingi huruf atau kata yang dimaksud dengan rapat.',
+    '6. Jangan mengarang temuan. Jika ragu, beri confidence rendah. Jika foto tidak berisi tulisan tangan atau tidak terbaca, kosongkan extractedText dan findings, lalu jelaskan di pedagogicalSummary.',
+    '7. Tulis label, detail, dan pedagogicalSummary dalam Bahasa Indonesia yang ramah guru dan orang tua.',
+    ...(acuan
+      ? [
+          `Guru memberi kalimat acuan: "${acuan}". Pakai HANYA sebagai konteks untuk intendedText, JANGAN disalin ke extractedText.`,
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -357,7 +367,7 @@ async function callGeminiVisionDirect(
     sourceBadge: 'Mode Live Gemini Vision AI',
     imageDataUrl: input.imageDataUrl,
     extractedText: String(parsed.extractedText ?? ''),
-    expectedText: input.expectedText,
+    expectedText: input.expectedText || String(parsed.intendedText ?? ''),
     mirrorReversalCount: Math.max(0, Number(parsed.mirrorReversalCount ?? 0)),
     reversedPairs: Array.isArray(parsed.reversedPairs)
       ? parsed.reversedPairs.map(String)
@@ -419,7 +429,7 @@ async function callBackendVisionEndpoint(
     sourceBadge: 'Mode Live Gemini Vision AI',
     imageDataUrl: input.imageDataUrl,
     extractedText: String(parsed.extractedText ?? ''),
-    expectedText: input.expectedText,
+    expectedText: input.expectedText || String(parsed.intendedText ?? ''),
     mirrorReversalCount: Math.max(0, Number(parsed.mirrorReversalCount ?? 0)),
     reversedPairs: Array.isArray(parsed.reversedPairs)
       ? parsed.reversedPairs.map(String)
