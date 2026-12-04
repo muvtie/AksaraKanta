@@ -144,9 +144,11 @@ export function HandwritingScreener({
       const dataUrl = await downscaleImageDataUrl(rawDataUrl);
       setSelectedSampleId(undefined);
       setImageDataUrl(dataUrl);
+      // Tulisan bebas: anak boleh menulis apa saja, AI menebak sendiri kata yang dimaksud.
+      setExpectedText('');
       await runVisionAnalysis({
         nextImageUrl: dataUrl,
-        nextExpectedText: expectedText,
+        nextExpectedText: '',
       });
       setTab('temuan');
     };
@@ -301,7 +303,7 @@ export function HandwritingScreener({
             <Upload className="h-8 w-8 text-teal-brand" />
           </span>
           <p className="flex-1 font-lexend text-lg font-bold text-charcoal">
-            Seret &amp; Lepas Foto Buku Tulis
+            Foto Tulisan Bebas Anak (Boleh Menulis Apa Saja)
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -344,13 +346,13 @@ export function HandwritingScreener({
           <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-2 px-5 text-sm font-bold text-charcoal">
             <span className="flex items-center gap-2">
               <Settings2 className="h-4 w-4 text-sun-deep" aria-hidden="true" />
-              Kalimat Dikte Target
+              Kalimat Acuan (Opsional)
             </span>
             <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <div className="border-t-2 border-dashed border-cream-border px-5 py-4">
             <label htmlFor="dictation-target-input" className="sr-only">
-              Kalimat Dikte Target
+              Kalimat Acuan (Opsional)
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
@@ -358,7 +360,7 @@ export function HandwritingScreener({
                 type="text"
                 value={expectedText}
                 onChange={(e) => setExpectedText(e.target.value)}
-                placeholder="Ketik kalimat dikte yang disalin siswa..."
+                placeholder="Kosongkan untuk tulisan bebas, atau ketik kalimat yang ingin ditulis siswa..."
                 className="min-h-[48px] flex-1 rounded-xl border border-cream-border bg-white px-4 font-lexend text-base text-charcoal focus:border-teal-brand focus:outline-none"
               />
               <button
