@@ -36,6 +36,18 @@ export const VISION_RESPONSE_SCHEMA = {
   properties: {
     extractedText: { type: 'STRING' },
     intendedText: { type: 'STRING' },
+    words: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          written: { type: 'STRING' },
+          intended: { type: 'STRING' },
+          box2d: { type: 'ARRAY', items: { type: 'NUMBER' } },
+        },
+        required: ['written', 'intended', 'box2d'],
+      },
+    },
     mirrorReversalCount: { type: 'INTEGER' },
     reversedPairs: {
       type: 'ARRAY',
@@ -250,6 +262,78 @@ async function prepareInlineImage(
   return rasterizeSvgDataUrlToPng(small);
 }
 
+const MIRROR_PAIRS = new Set([
+  'b|d', 'd|b', 'p|q', 'q|p', 'b|p', 'p|b', 'd|q', 'q|d',
+  'm|w', 'w|m', 'n|u', 'u|n', 's|z', 'z|s', '6|9', '9|6',
+]);
+
+/**
+ * Pemeriksa deterministik: membandingkan kata yang tertulis dengan kata yang dimaksud
+ * (keduanya dari AI) huruf demi huruf, lalu menandai pasangan huruf cermin.
+ * Menutup celah ketika AI membaca "dola" dengan benar tetapi tidak menghitungnya sebagai b->d.
+ */
+function applyDeterministicReversalCheck(
+  parsed: Record<string, unknown>,
+  aiFindings: HandwritingFinding[]
+): { findings: HandwritingFinding[]; reversedPairs: string[]; count: number; summaryOverride?: string } {
+  const words = Array.isArray(parsed.words) ? (parsed.words as unknown[]) : [];
+  const aiPairs = Array.isArray(parsed.reversedPairs) ? parsed.reversedPairs.map(String) : [];
+  const aiCount = Math.max(0, Number(parsed.mirrorReversalCount ?? 0) || 0);
+  const pairs = new Set<string>(aiPairs);
+  const derivedPairs = new Set<string>();
+  const extra: HandwritingFinding[] = [];
+  let derivedCount = 0;
+  const aiReversalWords = new Set(
+    aiFindings
+      .filter((f) => f.type === 'letter_reversal')
+      .map((f) => (f.writtenToken ?? '').toLowerCase())
+  );
+
+  words.forEach((item, idx) => {
+    const w = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const written = String(w.written ?? '').trim().toLowerCase();
+    const intended = String(w.intended ?? '').trim().toLowerCase();
+    if (!written || !intended || written === intended || written.length !== intended.length) return;
+    const found: string[] = [];
+    for (let i = 0; i < written.length; i += 1) {
+      const want = intended.charAt(i);
+      const got = written.charAt(i);
+      if (want !== got && MIRROR_PAIRS.has(`${want}|${got}`)) found.push(`${want}->${got}`);
+    }
+    if (found.length === 0) return;
+    derivedCount += found.length;
+    found.forEach((p) => {
+      pairs.add(p);
+      derivedPairs.add(p);
+    });
+    if (!aiReversalWords.has(written)) {
+      extra.push({
+        id: `det-reversal-${idx + 1}`,
+        type: 'letter_reversal',
+        label: `Huruf cermin pada "${written}" (maksudnya "${intended}")`,
+        detail: `Pemeriksa otomatis membandingkan huruf demi huruf dan menemukan ${found.join(', ')}: huruf yang ditulis adalah pasangan cermin dari huruf yang dimaksud.`,
+        severity: found.length > 1 ? 'high' : 'moderate',
+        confidence: 0.8,
+        box2d: sanitizeBox2d(w.box2d),
+        targetToken: intended,
+        writtenToken: written,
+      });
+    }
+  });
+
+  const summaryOverride =
+    aiCount === 0 && derivedCount > 0
+      ? `Tulisan terbaca "${String(parsed.extractedText ?? '')}" dan kemungkinan maksudnya "${String(parsed.intendedText ?? '')}". Pemeriksa otomatis menemukan ${derivedCount} huruf cermin (${[...derivedPairs].join(', ')}). Pola ini perlu diamati lebih lanjut dengan beberapa contoh tulisan lain; ini skrining awal, bukan diagnosis.`
+      : undefined;
+
+  return {
+    findings: [...aiFindings, ...extra],
+    reversedPairs: [...pairs],
+    count: Math.max(aiCount, derivedCount),
+    summaryOverride,
+  };
+}
+
 function buildVisionPrompt(expectedText: string): string {
   const acuan = expectedText.trim();
   return [
@@ -258,7 +342,8 @@ function buildVisionPrompt(expectedText: string): string {
     'Kerjakan berurutan:',
     '1. extractedText: salin huruf demi huruf PERSIS seperti bentuk yang tertulis di foto, baris demi baris dipisah spasi. JANGAN membetulkan ejaan dan JANGAN mengganti dengan kata yang benar. Jika bentuk hurufnya d, tulis d walaupun kata yang benar memakai b.',
     '2. intendedText: tebak kata/kalimat Bahasa Indonesia yang kemungkinan dimaksud anak berdasarkan kosakata umum. Jika tulisan sudah benar, isi sama dengan extractedText.',
-    '3. Bandingkan extractedText dengan intendedText untuk mendeteksi letter_reversal (b/d, p/q, m/w, u/n, s/z, angka terbalik) dan letter_omission. Isi reversedPairs dengan format "b->d" (huruf seharusnya->yang tertulis) dan mirrorReversalCount sesuai jumlah huruf terbalik.',
+    '3. Bandingkan extractedText dengan intendedText untuk mendeteksi letter_reversal (b/d, p/q, b/p, d/q, m/w, u/n, s/z, angka terbalik) dan letter_omission. Huruf yang tertulis sebagai pasangan cerminnya (mis. "dola" untuk "bola", "aqel" untuk "apel") WAJIB dihitung letter_reversal walaupun bentuk hurufnya rapi. Isi reversedPairs dengan format "b->d" (huruf seharusnya->yang tertulis) dan mirrorReversalCount sesuai jumlah huruf terbalik.',
+    '3b. words: daftar SETIAP kata yang tertulis, berisi written (persis seperti tertulis), intended (kata yang dimaksud), dan box2d kata tersebut.',
     '4. Deteksi baseline_drift (baselineDriftDeg = kemiringan rata-rata baris dalam derajat), spacing_anomaly, dan inconsistent_size. spacingIrregularityIndex memakai skala 0-100 (0 = spasi sangat rapi).',
     '5. box2d = [ymin, xmin, ymax, xmax] skala 0-1000 relatif terhadap SELURUH foto, mengelilingi huruf atau kata yang dimaksud dengan rapat.',
     '6. Jangan mengarang temuan. Jika ragu, beri confidence rendah. Jika foto tidak berisi tulisan tangan atau tidak terbaca, kosongkan extractedText dan findings, lalu jelaskan di pedagogicalSummary.',
@@ -357,6 +442,7 @@ async function callGeminiVisionDirect(
 
   const parsed = JSON.parse(jsonText) as Record<string, unknown>;
   const findings = normalizeFindingsFromAi(parsed.findings);
+  const checked = applyDeterministicReversalCheck(parsed, findings);
 
   return finalizeWithDeterministicScore({
     id: `hw-live-${Date.now()}`,
@@ -368,17 +454,15 @@ async function callGeminiVisionDirect(
     imageDataUrl: input.imageDataUrl,
     extractedText: String(parsed.extractedText ?? ''),
     expectedText: input.expectedText || String(parsed.intendedText ?? ''),
-    mirrorReversalCount: Math.max(0, Number(parsed.mirrorReversalCount ?? 0)),
-    reversedPairs: Array.isArray(parsed.reversedPairs)
-      ? parsed.reversedPairs.map(String)
-      : [],
+    mirrorReversalCount: checked.count,
+    reversedPairs: checked.reversedPairs,
     baselineDriftDeg: Number(parsed.baselineDriftDeg ?? 0),
     spacingIrregularityIndex: Math.max(
       0,
       Math.min(100, Number(parsed.spacingIrregularityIndex ?? 0))
     ),
-    findings,
-    pedagogicalSummary: String(
+    findings: checked.findings,
+    pedagogicalSummary: checked.summaryOverride ?? String(
       parsed.pedagogicalSummary ??
         'Analisis otomatis Gemini Vision berhasil memetakan fitur tulisan tangan siswa.'
     ),
@@ -419,6 +503,7 @@ async function callBackendVisionEndpoint(
 
   const parsed = (await response.json()) as Record<string, unknown>;
   const findings = normalizeFindingsFromAi(parsed.findings);
+  const checked = applyDeterministicReversalCheck(parsed, findings);
 
   return finalizeWithDeterministicScore({
     id: `hw-api-${Date.now()}`,
@@ -430,17 +515,15 @@ async function callBackendVisionEndpoint(
     imageDataUrl: input.imageDataUrl,
     extractedText: String(parsed.extractedText ?? ''),
     expectedText: input.expectedText || String(parsed.intendedText ?? ''),
-    mirrorReversalCount: Math.max(0, Number(parsed.mirrorReversalCount ?? 0)),
-    reversedPairs: Array.isArray(parsed.reversedPairs)
-      ? parsed.reversedPairs.map(String)
-      : [],
+    mirrorReversalCount: checked.count,
+    reversedPairs: checked.reversedPairs,
     baselineDriftDeg: Number(parsed.baselineDriftDeg ?? 0),
     spacingIrregularityIndex: Math.max(
       0,
       Math.min(100, Number(parsed.spacingIrregularityIndex ?? 0))
     ),
-    findings,
-    pedagogicalSummary: String(
+    findings: checked.findings,
+    pedagogicalSummary: checked.summaryOverride ?? String(
       parsed.pedagogicalSummary ?? 'Hasil analisis diterima dari endpoint Vision AI.'
     ),
   });
