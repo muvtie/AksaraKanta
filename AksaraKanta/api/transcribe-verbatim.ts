@@ -20,6 +20,7 @@ interface ServerlessResponse {
 
 const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
 const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const MODEL_TIMEOUT_MS = 25000;
 
 const VERBATIM_AUDIO_PROMPT = [
   'Anda adalah penyalin fonetik VERBATIM untuk skrining awal disleksia siswa SD Bahasa Indonesia.',
@@ -95,25 +96,43 @@ export default async function handler(
     },
   });
 
-  const callModel = (model: string) =>
-    fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-        key
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: requestBody,
-      }
-    );
+  // Batas waktu per model: Gemini kadang "berpikir" terlalu lama sehingga permintaan menggantung.
+  const callModel = async (model: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+    try {
+      return await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+          key
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+          signal: controller.signal,
+        }
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   try {
-    let geminiRes = await callModel(PRIMARY_MODEL);
+    let geminiRes: Awaited<ReturnType<typeof fetch>> | null = null;
+    try {
+      geminiRes = await callModel(PRIMARY_MODEL);
+    } catch {
+      geminiRes = null; // batas waktu habis atau jaringan putus: coba model cadangan
+    }
     if (
-      [404, 429, 503].includes(geminiRes.status) &&
+      (!geminiRes || [404, 429, 503].includes(geminiRes.status)) &&
       PRIMARY_MODEL !== FALLBACK_MODEL
     ) {
       geminiRes = await callModel(FALLBACK_MODEL);
+    }
+    if (!geminiRes) {
+      res.status(504).json({ error: 'Gemini Audio tidak merespons tepat waktu.' });
+      return;
     }
 
     if (!geminiRes.ok) {
