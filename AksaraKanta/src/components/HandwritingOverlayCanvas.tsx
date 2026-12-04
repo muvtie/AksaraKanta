@@ -192,7 +192,7 @@ export function HandwritingOverlayCanvas({
           </p>
         </div>
       ) : (
-        <div className="flex items-center gap-2.5 rounded-xl border border-teal-brand/30 bg-teal-surface p-4 text-sm text-charcoal">
+        <div className={`flex items-center gap-2.5 rounded-xl border border-teal-brand/30 bg-teal-surface p-4 text-sm text-charcoal ${extractedText.trim() ? '' : 'hidden'}`}>
           <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-brand" aria-hidden="true" />
           <span>
             Tidak ditemukan anomali pembalikan huruf, kemiringan baris, atau spasi yang
@@ -215,7 +215,7 @@ export function HandwritingOverlayCanvas({
             Terbaca pada Buku Tulis:
           </span>
           <p className="mt-0.5 font-lexend text-sm font-semibold text-terracotta-brand">
-            {extractedText || '—'}
+            {extractedText || 'Belum terbaca oleh AI. Lihat penjelasan di Daftar Temuan.'}
           </p>
         </div>
       </div>
