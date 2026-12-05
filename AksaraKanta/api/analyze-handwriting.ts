@@ -21,7 +21,7 @@ export interface ServerlessResponse {
 
 const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
 const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
-const MODEL_TIMEOUT_MS = 25000;
+const MODEL_TIMEOUT_MS = 17000;
 
 const VISION_RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -184,8 +184,18 @@ export default async function handler(
     },
   });
 
-  // Batas waktu per model: Gemini kadang "berpikir" terlalu lama sehingga permintaan menggantung.
-  const callModel = async (model: string) => {
+  // Versi cepat: Gemini 3 diminta berpikir singkat agar jawaban tidak menggantung.
+  const requestBodyFast = (() => {
+    const parsedBody = JSON.parse(requestBody) as { generationConfig?: Record<string, unknown> };
+    parsedBody.generationConfig = {
+      ...(parsedBody.generationConfig ?? {}),
+      thinkingConfig: { thinkingLevel: 'low' },
+    };
+    return JSON.stringify(parsedBody);
+  })();
+
+  // Batas waktu per percobaan: Gemini kadang "berpikir" terlalu lama sehingga permintaan menggantung.
+  const callModel = async (model: string, payloadBody: string) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
     try {
@@ -196,7 +206,7 @@ export default async function handler(
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: requestBody,
+          body: payloadBody,
           signal: controller.signal,
         }
       );
@@ -205,18 +215,26 @@ export default async function handler(
     }
   };
 
+  // Maksimal 3 percobaan: model utama -> model cadangan -> model utama lagi.
+  const attempts = [PRIMARY_MODEL, FALLBACK_MODEL, PRIMARY_MODEL];
+
   try {
     let geminiRes: Awaited<ReturnType<typeof fetch>> | null = null;
-    try {
-      geminiRes = await callModel(PRIMARY_MODEL);
-    } catch {
-      geminiRes = null; // batas waktu habis atau jaringan putus: coba model cadangan
-    }
-    if (
-      (!geminiRes || [404, 429, 503].includes(geminiRes.status)) &&
-      PRIMARY_MODEL !== FALLBACK_MODEL
-    ) {
-      geminiRes = await callModel(FALLBACK_MODEL);
+    for (let i = 0; i < attempts.length; i += 1) {
+      const model = attempts[i];
+      try {
+        geminiRes = await callModel(model, requestBodyFast);
+        if (geminiRes.status === 400) {
+          // Model tidak mengenal thinkingConfig: ulangi tanpa pengaturan itu.
+          geminiRes = await callModel(model, requestBody);
+        }
+      } catch {
+        geminiRes = null; // batas waktu habis atau jaringan putus
+      }
+      if (geminiRes && ![404, 429, 500, 503].includes(geminiRes.status)) break;
+      if (i < attempts.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
     }
     if (!geminiRes) {
       res.status(504).json({ error: 'Gemini Vision tidak merespons tepat waktu.' });
