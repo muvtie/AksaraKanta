@@ -86,6 +86,8 @@ export function HandwritingScreener({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [tab, setTab] = useState<HwTab>('pilih');
   const [isDragging, setIsDragging] = useState(false);
+  // true bila guru sendiri mengisi Kalimat Acuan; acuan bawaan sampel tidak dipakai untuk foto unggahan.
+  const [acuanTouched, setAcuanTouched] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -125,6 +127,7 @@ export function HandwritingScreener({
   async function handleSelectSample(sample: HandwritingSamplePreset) {
     setSelectedSampleId(sample.id);
     setExpectedText(sample.targetText);
+    setAcuanTouched(false);
     setImageDataUrl(sample.imageDataUrl);
     await runVisionAnalysis({
       nextImageUrl: sample.imageDataUrl,
@@ -144,11 +147,12 @@ export function HandwritingScreener({
       const dataUrl = await downscaleImageDataUrl(rawDataUrl);
       setSelectedSampleId(undefined);
       setImageDataUrl(dataUrl);
-      // Tulisan bebas: anak boleh menulis apa saja, AI menebak sendiri kata yang dimaksud.
-      setExpectedText('');
+      // Tulisan bebas: AI menebak sendiri kata yang dimaksud, kecuali guru mengisi Kalimat Acuan.
+      const acuan = acuanTouched ? expectedText.trim() : '';
+      if (!acuan) setExpectedText('');
       await runVisionAnalysis({
         nextImageUrl: dataUrl,
-        nextExpectedText: '',
+        nextExpectedText: acuan,
       });
       setTab('temuan');
     };
@@ -369,7 +373,10 @@ export function HandwritingScreener({
                 id="dictation-target-input"
                 type="text"
                 value={expectedText}
-                onChange={(e) => setExpectedText(e.target.value)}
+                onChange={(e) => {
+                  setExpectedText(e.target.value);
+                  setAcuanTouched(true);
+                }}
                 placeholder="Kosongkan untuk tulisan bebas, atau ketik kalimat yang ingin ditulis siswa..."
                 className="min-h-[48px] flex-1 rounded-xl border border-cream-border bg-white px-4 font-lexend text-base text-charcoal focus:border-teal-brand focus:outline-none"
               />
@@ -399,7 +406,10 @@ export function HandwritingScreener({
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => setExpectedText(preset.sentence)}
+                  onClick={() => {
+                    setExpectedText(preset.sentence);
+                    setAcuanTouched(true);
+                  }}
                   className="rounded-full border border-cream-border bg-cream px-3 py-1.5 text-xs font-semibold text-charcoal hover:border-teal-brand/50"
                 >
                   {preset.gradeLabel}
